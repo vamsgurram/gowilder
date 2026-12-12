@@ -5,9 +5,6 @@ const COLUMNS: Array<{ key: keyof Fares; label: string }> = [
   { key: "goWild", label: "GoWild!" },
   { key: "discountDen", label: "Discount Den" },
   { key: "standard", label: "Standard" },
-  { key: "economyBundle", label: "Economy" },
-  { key: "premiumBundle", label: "Premium" },
-  { key: "businessBundle", label: "Business" },
 ];
 
 function SeatsBadge({ n }: { n: number | null }) {
@@ -45,7 +42,7 @@ export function FlightTable({ flights }: { flights: Flight[] }) {
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[860px] text-sm">
+      <table className="w-full min-w-[640px] text-sm">
         <thead>
           <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
             <th className="py-2 pr-3 font-semibold">Flight</th>

@@ -25,7 +25,7 @@ Other commands: `npm test` (backend tests), `npm run typecheck`, `npm run build`
 ## Milestones
 
 1. **Foundation** ✅ Airport dropdowns from Frontier's route list, multi-origin picker, "Anywhere" option, route preview.
-2. **One route** ✅ Search one origin to one destination via Playwright; fare table with GoWild!, Discount Den, standard and bundle fares, seats left, layovers, overnight flags, GoWild! window note.
+2. **One route** ✅ Search one origin to one destination via Playwright; fare table with GoWild!, Discount Den and standard fares, seats left, layovers, overnight flags, GoWild! window note.
 3. Many origins to one destination, streamed results.
 4. Anywhere (domestic by default).
 5. Polish.
