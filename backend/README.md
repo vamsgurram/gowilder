@@ -1,5 +1,6 @@
 # Backend
 
-API and data layer for GoWilder. Stack pending confirmation (e.g. Python/FastAPI or Node).
+Node + TypeScript (Fastify).
 
-Planned areas: data-source adapters (mock first), fare normalization, GoWild! rules engine (booking windows, peak/blackout dates), caching and rate limiting, alerts scheduler, persistence.
+- `GET /api/markets`: Frontier airports and route map from `Resource/GetMarkets`, cached in memory for 24 hours. Falls back to `data/fixtures/markets.sample.json` if Frontier cannot be reached.
+- `GET /api/health`

@@ -2,7 +2,29 @@
 
 A personal web app for searching and comparing Frontier Airlines flights, built around getting the most out of a **GoWild! Pass**.
 
-> **Status:** Project skeleton only. No features yet. Architecture and stack are pending the planning step.
+> **Status:** Milestone 1 (foundation and airport dropdowns).
+
+## Run it (Mac mini)
+
+Requires Node 22+.
+
+```bash
+cp .env.example .env
+npm install
+npm run dev
+```
+
+Then open http://localhost:5173. The API runs on http://127.0.0.1:8787.
+
+Other commands: `npm test` (backend tests), `npm run typecheck`, `npm run build`.
+
+## Milestones
+
+1. **Foundation** ✅ Airport dropdowns from Frontier's route list, multi-origin picker, "Anywhere" option, route preview.
+2. One route search via Playwright (GoWild!, Discount Den, standard and bundle fares).
+3. Many origins to one destination, streamed results.
+4. Anywhere (domestic by default).
+5. Polish.
 
 ## Goals (planning scope)
 
@@ -17,26 +39,14 @@ A personal web app for searching and comparing Frontier Airlines flights, built 
 
 ```
 gowilder/
-├── frontend/        # Web UI (stack TBD)
-├── backend/         # API, data fetching, scheduling (stack TBD)
+├── frontend/        # React + TypeScript (Vite, Tailwind)
+├── backend/         # Node + TypeScript (Fastify); Playwright from milestone 2
+├── shared/          # Types shared by frontend and backend
 ├── data/fixtures/   # Mock/sample flight & fare data for offline development
 ├── docs/            # Plans, architecture notes, decisions
 ├── .env.example     # Environment variable template (copy to .env)
 └── .editorconfig
 ```
-
-## Getting started
-
-1. Copy `.env.example` to `.env` and fill in values once the data source is chosen.
-2. Setup instructions for `frontend/` and `backend/` will be added after the stack is confirmed.
-
-## Workflow
-
-1. Skeleton ✅
-2. Clarifying questions (in progress)
-3. Concrete plan: architecture, data flow, UI/UX, roadmap
-4. Explicit approval
-5. Build in milestones
 
 ## Disclaimer
 
