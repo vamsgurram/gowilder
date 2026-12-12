@@ -61,10 +61,14 @@ class FrontierBrowser {
   private starting: Promise<Browser> | null = null;
   private idle: Page[] = [];
   private workerCount = 0;
-  private waiters: Array<(p: Page) => void> = [];
+  private waiters: Array<(p: Page | null) => void> = [];
   private startGate: Promise<void> = Promise.resolve();
   private lastStartAt = 0;
   private stateFile = path.resolve(REPO_ROOT, config.browserProfileDir, "shared-cookies.json");
+  /** Current mode; starts as configured, falls back from headless to hidden if Frontier refuses headless. */
+  private mode = config.browserMode;
+  private switching: Promise<void> | null = null;
+  private userAgent: string | null = null;
 
   private async getBrowser(): Promise<Browser> {
     if (this.browser) return this.browser;
@@ -74,14 +78,14 @@ class FrontierBrowser {
         const browser = await chromium.launch({
           channel: config.browserExecutablePath ? undefined : config.browserChannel || undefined,
           executablePath: config.browserExecutablePath,
-          headless: config.browserMode === "headless",
+          headless: this.mode === "headless",
           args: [
             "--disable-blink-features=AutomationControlled",
             // Keep pages running normally while their windows are minimized.
             "--disable-background-timer-throttling",
             "--disable-backgrounding-occluded-windows",
             "--disable-renderer-backgrounding",
-            ...(config.browserMode === "hidden" ? ["--window-position=-2400,-2400"] : []),
+            ...(this.mode === "hidden" ? ["--window-position=-2400,-2400"] : []),
           ],
           ignoreDefaultArgs: ["--enable-automation"],
         });
@@ -91,6 +95,9 @@ class FrontierBrowser {
           this.idle = [];
           this.workerCount = 0;
         });
+        // Headless Chrome announces itself as "HeadlessChrome"; present a normal Chrome identity instead.
+        const major = browser.version().split(".")[0];
+        this.userAgent = config.userAgent.replace(/Chrome\/[\d.]+/, `Chrome/${major}.0.0.0`);
         this.browser = browser;
         return browser;
       })().catch((err) => {
@@ -135,12 +142,14 @@ class FrontierBrowser {
       try {
         const ctx = await browser.newContext({
           storageState: await this.loadSharedState(),
+          userAgent: this.userAgent ?? undefined,
           viewport: { width: 1280, height: 900 },
           locale: "en-US",
           timezoneId: "America/New_York",
         });
         if (config.lightPages) await ctx.route("**/*", (route) => (isHeavy(route.request()) ? route.abort() : route.continue()));
         const p = await ctx.newPage();
+        await this.fixClientHints(p);
         await this.setWindow(p, "hidden");
         return p;
       } catch (err) {
@@ -148,12 +157,14 @@ class FrontierBrowser {
         throw err;
       }
     }
-    return new Promise((resolve) => this.waiters.push(resolve));
+    const p = await new Promise<Page | null>((resolve) => this.waiters.push(resolve));
+    return p ?? this.acquirePage(); // null = that worker closed; get or create another
   }
 
   private releasePage(p: Page) {
     if (p.isClosed()) {
-      this.workerCount--;
+      this.workerCount = Math.max(0, this.workerCount - 1);
+      this.waiters.shift()?.(null);
       return;
     }
     const next = this.waiters.shift();
@@ -210,6 +221,20 @@ class FrontierBrowser {
 
   /** Load Frontier's search page for one route in a hidden tab and return the fare JSON the page loads. */
   async fetchRoute(origin: string, destination: string, date: string, opts: FetchOptions = {}): Promise<unknown> {
+    const modeAtStart = this.mode;
+    try {
+      return await this.fetchRouteOnce(origin, destination, date, opts);
+    } catch (err) {
+      // If headless got refused (or this tab died because we were switching), retry once with real windows.
+      if (modeAtStart === "headless" && !(err instanceof AbortedError) && (err instanceof BlockedError || this.mode !== modeAtStart)) {
+        await this.fallBackToHidden();
+        return this.fetchRouteOnce(origin, destination, date, { ...opts, onStart: undefined });
+      }
+      throw err;
+    }
+  }
+
+  private async fetchRouteOnce(origin: string, destination: string, date: string, opts: FetchOptions): Promise<unknown> {
     const page = await this.acquirePage();
     try {
       await this.waitForStartSlot();
@@ -248,7 +273,10 @@ class FrontierBrowser {
     };
     page.on("response", onResponse);
     try {
-      await page.goto(url, { waitUntil: "domcontentloaded", timeout: config.pageTimeoutMs });
+      const res = await page.goto(url, { waitUntil: "domcontentloaded", timeout: config.pageTimeoutMs });
+      if (res && (res.status() === 403 || res.status() === 406)) {
+        throw new BlockedError(`Frontier refused the page (HTTP ${res.status()}).`);
+      }
       return await this.waitForFares(page, () => fareJson);
     } finally {
       page.off("response", onResponse);
@@ -264,7 +292,7 @@ class FrontierBrowser {
       if (fareJson !== undefined) return fareJson;
 
       if (await this.isChallenge(page)) {
-        if (config.browserMode === "headless") throw new BlockedError("Frontier showed a bot check (DataDome).");
+        if (this.mode === "headless") throw new BlockedError("Frontier showed a bot check (DataDome).");
         if (!challengeDeadline) {
           challengeDeadline = Date.now() + config.challengeWaitMs;
           await this.setWindow(page, "shown");
@@ -285,9 +313,56 @@ class FrontierBrowser {
     throw new Error("Timed out waiting for Frontier's fare data.");
   }
 
+  /** Make the Sec-CH-UA client hints match normal desktop Chrome (headless reports "HeadlessChrome"). */
+  private async fixClientHints(page: Page) {
+    if (!this.userAgent) return;
+    try {
+      const major = this.userAgent.match(/Chrome\/(\d+)/)?.[1] ?? "120";
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Network.setUserAgentOverride", {
+        userAgent: this.userAgent,
+        acceptLanguage: "en-US,en;q=0.9",
+        platform: "MacIntel",
+        userAgentMetadata: {
+          brands: [
+            { brand: "Chromium", version: major },
+            { brand: "Not.A/Brand", version: "24" },
+            { brand: "Google Chrome", version: major },
+          ],
+          fullVersion: `${major}.0.0.0`,
+          platform: "macOS",
+          platformVersion: "15.0.0",
+          architecture: "arm",
+          model: "",
+          mobile: false,
+        },
+      });
+    } catch {
+      /* best-effort */
+    }
+  }
+
+  /** Frontier refused headless Chrome: restart as minimized real windows for the rest of this run. */
+  private async fallBackToHidden() {
+    if (this.mode !== "headless") return;
+    if (!this.switching) {
+      this.switching = (async () => {
+        console.warn("[gowilder] Frontier refused headless Chrome; switching to hidden windows (BROWSER_MODE=hidden).");
+        this.mode = "hidden";
+        const old = this.browser;
+        this.browser = null;
+        this.starting = null;
+        this.idle = [];
+        this.workerCount = 0;
+        await old?.close().catch(() => undefined);
+      })();
+    }
+    await this.switching;
+  }
+
   /** Minimize the Chrome window (hidden mode), or bring it on screen so you can solve a bot check. */
   private async setWindow(page: Page, state: "hidden" | "shown") {
-    if (config.browserMode !== "hidden") return;
+    if (this.mode !== "hidden") return;
     try {
       const cdp = await page.context().newCDPSession(page);
       const { windowId } = (await cdp.send("Browser.getWindowForTarget")) as { windowId: number };
