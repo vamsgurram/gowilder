@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Airport, Flight, RouteResult } from "@gowilder/shared";
 import { goWildWindow } from "../gowild";
 import { longDate, money } from "../format";
@@ -64,9 +64,94 @@ function RouteChip({ r, result, current, active, onClick }: {
   );
 }
 
+interface DestSummary {
+  code: string;
+  routes: RouteResult[];
+  pending: number;
+  goWildCount: number;
+  cheapestGoWild: number | null;
+  cheapestOther: number | null;
+  nonstopGoWild: boolean;
+  goWildFrom: string[];
+}
+
+function summarizeDestinations(search: SearchState): DestSummary[] {
+  const by = new Map<string, DestSummary>();
+  for (const r of search.planned) {
+    const d = by.get(r.destination) ?? {
+      code: r.destination,
+      routes: [],
+      pending: 0,
+      goWildCount: 0,
+      cheapestGoWild: null,
+      cheapestOther: null,
+      nonstopGoWild: false,
+      goWildFrom: [],
+    };
+    const res = search.results[routeKey(r)];
+    if (!res) d.pending++;
+    else {
+      d.routes.push(res);
+      for (const f of res.flights) {
+        const gw = f.fares.goWild;
+        const other = f.fares.discountDen ?? f.fares.standard;
+        if (gw !== null) {
+          d.goWildCount++;
+          d.cheapestGoWild = d.cheapestGoWild === null ? gw : Math.min(d.cheapestGoWild, gw);
+          if (f.stops === 0) d.nonstopGoWild = true;
+          if (!d.goWildFrom.includes(f.origin)) d.goWildFrom.push(f.origin);
+        }
+        if (other !== null) d.cheapestOther = d.cheapestOther === null ? other : Math.min(d.cheapestOther, other);
+      }
+    }
+    by.set(r.destination, d);
+  }
+  const rank = (d: DestSummary) => (d.cheapestGoWild ?? (d.pending ? 1e6 : 1e7) + (d.cheapestOther ?? 0));
+  return [...by.values()].sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code));
+}
+
+function DestinationCard({ d, airport, active, onClick }: { d: DestSummary; airport?: Airport; active: boolean; onClick: () => void }) {
+  const loading = d.pending > 0 && !d.routes.length;
+  const hasGw = d.cheapestGoWild !== null;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={!d.routes.length}
+      className={`flex flex-col rounded-xl p-3 text-left transition ${
+        hasGw ? "bg-brand-50 ring-1 ring-brand-100 hover:ring-brand-500" : "bg-white ring-1 ring-slate-200 hover:ring-slate-400"
+      } ${active ? "ring-2 ring-brand-600" : ""} disabled:cursor-default disabled:opacity-60`}
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="font-mono text-lg font-black">{d.code}</span>
+        {loading ? (
+          <span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-200 border-t-slate-500" />
+        ) : hasGw ? (
+          <span className="rounded-md bg-brand-600 px-1.5 py-0.5 text-sm font-bold text-white">{money(d.cheapestGoWild)}</span>
+        ) : (
+          <span className="text-sm text-slate-500">{d.cheapestOther !== null ? money(d.cheapestOther) : "—"}</span>
+        )}
+      </div>
+      <span className="truncate text-xs text-slate-600">{airport?.city ?? d.code}</span>
+      <span className="mt-1 text-[11px] text-slate-500">
+        {loading
+          ? "searching…"
+          : hasGw
+            ? `${d.goWildCount} GoWild! · from ${d.goWildFrom.join(", ")}${d.nonstopGoWild ? " · nonstop" : ""}`
+            : d.routes.some((r) => r.status === "blocked" || r.status === "error")
+              ? "couldn't check"
+              : "no GoWild!"}
+      </span>
+    </button>
+  );
+}
+
 export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onStop }: Props) {
   const [sort, setSort] = useState<SortKey>("goWild");
   const [only, setOnly] = useState<string | null>(null); // filter to one route
+  const [onlyDest, setOnlyDest] = useState<string | null>(null); // filter to one destination (Anywhere)
+  const [limit, setLimit] = useState(100); // keep huge Anywhere tables fast
+  const tableRef = useRef<HTMLDivElement>(null);
 
   const done = Object.keys(search.results).length;
   const total = search.planned.length;
@@ -75,7 +160,7 @@ export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onSto
 
   const flights = useMemo(() => {
     const all: Flight[] = results
-      .filter((r) => !only || routeKey(r) === only)
+      .filter((r) => (!only || routeKey(r) === only) && (!onlyDest || r.destination === onlyDest))
       .flatMap((r) => r.flights)
       .filter((f) => (!goWildOnly || f.fares.goWild !== null) && (!nonstopOnly || f.stops === 0));
     // Never show the same flight twice.
@@ -88,10 +173,13 @@ export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onSto
           ? a.durationMin - b.durationMin
           : gwOrInf(a) - gwOrInf(b) || a.depart.localeCompare(b.depart),
     );
-  }, [results, only, goWildOnly, nonstopOnly, sort]);
+  }, [results, only, onlyDest, goWildOnly, nonstopOnly, sort]);
 
   const allGw = results.flatMap((r) => r.flights).filter((f) => f.fares.goWild !== null);
   const destinations = [...new Set(search.planned.map((r) => r.destination))];
+  const anywhere = destinations.length > 1;
+  const destSummaries = useMemo(() => (anywhere ? summarizeDestinations(search) : []), [anywhere, search]);
+  const withGw = destSummaries.filter((d) => d.cheapestGoWild !== null).length;
   const destLabel = destinations.length === 1 ? airports.get(destinations[0])?.city ?? destinations[0] : `${destinations.length} destinations`;
   const international = results.some((r) => r.isInternational);
   const win = goWildWindow(search.date, international);
@@ -101,7 +189,7 @@ export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onSto
     <section className="mt-6 rounded-2xl bg-white p-6 shadow ring-1 ring-slate-200">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold">To {destLabel}</h2>
+          <h2 className="text-xl font-bold">{anywhere ? "Anywhere" : `To ${destLabel}`}</h2>
           <p className="text-sm text-slate-500">
             {longDate(search.date)} · {total ? `${done} of ${total} route${total === 1 ? "" : "s"} checked` : "Planning…"}
           </p>
@@ -131,7 +219,30 @@ export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onSto
         </div>
       )}
 
-      {multi && (
+      {anywhere && (
+        <div className="mt-4">
+          <p className="mb-2 text-sm text-slate-600">
+            {withGw} of {destinations.length} destinations have GoWild! seats. Tap one to see its flights.
+          </p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {destSummaries.map((d) => (
+              <DestinationCard
+                key={d.code}
+                d={d}
+                airport={airports.get(d.code)}
+                active={onlyDest === d.code}
+                onClick={() => {
+                  const next = onlyDest === d.code ? null : d.code;
+                  setOnlyDest(next);
+                  if (next) requestAnimationFrame(() => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {multi && !anywhere && (
         <div className="mt-4 flex flex-wrap gap-2">
           {search.planned.map((r) => {
             const k = routeKey(r);
@@ -165,12 +276,20 @@ export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onSto
         <p className="mt-3 text-xs text-slate-500">Some routes failed; hover a red chip for details. Page snapshots are in data/debug.</p>
       )}
 
-      <div className="mt-4 flex items-center justify-between">
+      <div ref={tableRef} className="mt-4 flex scroll-mt-4 items-center justify-between">
         <p className="text-sm text-slate-500">
           {flights.length} flight{flights.length === 1 ? "" : "s"}
-          {only && (
-            <button type="button" className="ml-2 text-brand-700 underline" onClick={() => setOnly(null)}>
-              show all routes
+          {onlyDest && ` to ${airports.get(onlyDest)?.city ?? onlyDest}`}
+          {(only || onlyDest) && (
+            <button
+              type="button"
+              className="ml-2 text-brand-700 underline"
+              onClick={() => {
+                setOnly(null);
+                setOnlyDest(null);
+              }}
+            >
+              show all
             </button>
           )}
         </p>
@@ -190,7 +309,18 @@ export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onSto
 
       <div className="mt-2">
         {flights.length ? (
-          <FlightTable flights={flights} showRoute={multi} />
+          <>
+            <FlightTable flights={flights.slice(0, limit)} showRoute={multi} />
+            {flights.length > limit && (
+              <button
+                type="button"
+                onClick={() => setLimit(limit + 100)}
+                className="mt-3 w-full rounded-xl bg-slate-100 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200"
+              >
+                Show more ({flights.length - limit} left)
+              </button>
+            )}
+          </>
         ) : (
           <p className="py-6 text-center text-sm text-slate-500">
             {search.running ? "Results appear here as each route finishes…" : done ? "No flights match your filters." : ""}

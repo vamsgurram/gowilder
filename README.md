@@ -2,7 +2,7 @@
 
 A personal web app for searching and comparing Frontier Airlines flights, built around getting the most out of a **GoWild! Pass**.
 
-> **Status:** Milestone 3 (multi-origin search).
+> **Status:** Milestone 4 (Anywhere).
 
 ## Run it (Mac mini)
 
@@ -27,8 +27,9 @@ Other commands: `npm test` (backend tests), `npm run typecheck`, `npm run build`
 1. **Foundation** ✅ Airport dropdowns from Frontier's route list, multi-origin picker, "Anywhere" option, route preview.
 2. **One route** ✅ Search one origin to one destination via Playwright; fare table with GoWild!, Discount Den and standard fares, seats left, layovers, overnight flags, GoWild! window note.
 3. **Many origins to one destination** ✅ Results stream in route by route with a progress bar, per-route chips (click to filter), combined table with a route column, sort by GoWild! price / departure / duration, Stop button.
-4. Anywhere (domestic by default).
-5. Polish.
+4. **Anywhere** ✅ Leave "To" as Anywhere to search every destination your origins fly to (domestic only by default). Destination cards ranked by cheapest GoWild!, tap one to see its flights.
+5. Polish and UI redesign.
+6. Phone access (Tailscale, mobile layout) and solving bot checks from your phone.
 
 ## Goals (planning scope)
 

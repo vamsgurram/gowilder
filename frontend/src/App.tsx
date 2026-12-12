@@ -68,23 +68,23 @@ export default function App() {
     return out;
   }, [origins, destination, domesticOnly, data, byCode]);
 
-  // Milestone 3: one or more origins to one destination. Anywhere arrives in milestone 4.
-  const canSearch = origins.length > 0 && destination !== ANYWHERE && routes.length > 0 && !searching;
+  // Rough time estimate: 3 parallel workers, starts ~2 s apart, ~6 s per page.
+  const estMinutes = Math.max(1, Math.round((routes.length * 2 + 6) / 60));
+  const canSearch = origins.length > 0 && routes.length > 0 && !searching;
   const searchNote =
     origins.length === 0
       ? "Pick an origin"
-      : destination === ANYWHERE
-        ? "Anywhere arrives in the next milestone"
-        : searching
-          ? `Searching Frontier… ${Object.keys(search!.results).length}/${search!.planned.length || routes.length}`
-          : routes.length === 0
-            ? "None of these origins fly there"
-            : `${routes.length} route${routes.length === 1 ? "" : "s"} to check`;
+      : searching
+        ? `Searching Frontier… ${Object.keys(search!.results).length}/${search!.planned.length || routes.length}`
+        : routes.length === 0
+          ? "None of these origins fly there"
+          : `${routes.length} route${routes.length === 1 ? "" : "s"} to check${routes.length > 20 ? ` · about ${estMinutes} min` : ""}`;
 
   function runSearch() {
     if (!canSearch) return;
-    const flying = [...new Set(routes.map(([o]) => o))];
-    start(flying, [destination], date);
+    const flyingFrom = [...new Set(routes.map(([o]) => o))];
+    const flyingTo = [...new Set(routes.map(([, d]) => d))];
+    start(flyingFrom, flyingTo, date);
   }
 
   const destHint = (a: Airport) => (origins.length > 1 ? `from ${reach.get(a.code)} of ${origins.length}` : undefined);
