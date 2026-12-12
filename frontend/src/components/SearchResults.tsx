@@ -138,7 +138,7 @@ export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onSto
                 key={k}
                 r={r}
                 result={search.results[k]}
-                current={search.current === k}
+                current={search.active.includes(k)}
                 active={only === k}
                 onClick={() => setOnly(only === k ? null : k)}
               />

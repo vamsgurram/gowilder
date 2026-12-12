@@ -10,7 +10,8 @@ export interface SearchState {
   date: string;
   planned: PlannedRoute[];
   results: Record<string, RouteResult>;
-  current: string | null;
+  /** Routes loading right now (several run in parallel). */
+  active: string[];
   running: boolean;
   stopped: boolean;
   error: string | null;
@@ -26,13 +27,13 @@ export function useSearch() {
   const stop = useCallback(() => {
     sourceRef.current?.close();
     sourceRef.current = null;
-    setState((s) => (s && s.running ? { ...s, running: false, stopped: true, current: null } : s));
+    setState((s) => (s && s.running ? { ...s, running: false, stopped: true, active: [] } : s));
   }, []);
 
   const start = useCallback(
     (origins: string[], destinations: string[], date: string) => {
       sourceRef.current?.close();
-      setState({ date, planned: [], results: {}, current: null, running: true, stopped: false, error: null });
+      setState({ date, planned: [], results: {}, active: [], running: true, stopped: false, error: null });
 
       const q = new URLSearchParams({ origins: origins.join(","), destinations: destinations.join(","), date });
       const es = new EventSource(`/api/search?${q}`);
@@ -45,22 +46,25 @@ export function useSearch() {
       });
       es.addEventListener("start", (e) => {
         const r = JSON.parse((e as MessageEvent).data) as PlannedRoute;
-        setState((s) => s && { ...s, current: routeKey(r) });
+        setState((s) => s && { ...s, active: [...s.active, routeKey(r)] });
       });
       es.addEventListener("route", (e) => {
         const r = JSON.parse((e as MessageEvent).data) as RouteResult;
-        setState((s) => s && { ...s, results: { ...s.results, [routeKey(r)]: r } });
+        setState(
+          (s) =>
+            s && { ...s, results: { ...s.results, [routeKey(r)]: r }, active: s.active.filter((k) => k !== routeKey(r)) },
+        );
       });
       es.addEventListener("done", () => {
         finished = true;
         es.close();
-        setState((s) => s && { ...s, running: false, current: null });
+        setState((s) => s && { ...s, running: false, active: [] });
       });
       es.onerror = () => {
         if (finished) return;
         es.close();
         setState(
-          (s) => s && { ...s, running: false, current: null, error: "Lost connection to the GoWilder server. Is it still running?" },
+          (s) => s && { ...s, running: false, active: [], error: "Lost connection to the GoWilder server. Is it still running?" },
         );
       };
     },

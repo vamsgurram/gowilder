@@ -32,8 +32,11 @@ export const config = {
   pageTimeoutMs: Number(process.env.PAGE_TIMEOUT_SECONDS ?? 45) * 1000,
   /** How long to wait for you to solve a bot check in the visible window. */
   challengeWaitMs: Number(process.env.CHALLENGE_WAIT_SECONDS ?? 90) * 1000,
-  minDelayMs: Number(process.env.MIN_DELAY_SECONDS ?? 3) * 1000,
-  maxDelayMs: Number(process.env.MAX_DELAY_SECONDS ?? 7) * 1000,
+  /** How many hidden tabs load routes at the same time. */
+  searchConcurrency: Number(process.env.SEARCH_CONCURRENCY ?? 3),
+  /** Random pause between the moments any two searches start. */
+  minDelayMs: Number(process.env.MIN_DELAY_SECONDS ?? 1) * 1000,
+  maxDelayMs: Number(process.env.MAX_DELAY_SECONDS ?? 3) * 1000,
   fareCacheTtlMs: Number(process.env.CACHE_TTL_MINUTES ?? 15) * 60 * 1000,
   /** Save page HTML + screenshot to data/debug when a route fails. */
   debugCapture: bool(process.env.DEBUG_CAPTURE, true),

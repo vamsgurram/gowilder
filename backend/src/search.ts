@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import type { RouteResult } from "@gowilder/shared";
 import { config } from "./config.js";
-import { BlockedError, frontierBrowser } from "./frontier/browser.js";
+import { AbortedError, BlockedError, frontierBrowser, type FetchOptions } from "./frontier/browser.js";
 import { parseFlights, parseIsInternational } from "./frontier/parse.js";
 import { getMarkets } from "./markets.js";
 
@@ -11,19 +11,29 @@ const inflight = new Map<string, Promise<RouteResult>>();
 
 const FIXTURE = fileURLToPath(new URL("../../data/fixtures/low-fare-availability.PHL-ATL.sample.json", import.meta.url));
 
-async function fetchRaw(origin: string, destination: string, date: string): Promise<unknown> {
+async function fetchRaw(origin: string, destination: string, date: string, opts: FetchOptions): Promise<unknown> {
   if (config.fareSource === "fixture") {
+    if (opts.signal?.aborted) throw new AbortedError("Search was stopped.");
+    opts.onStart?.();
     // Re-label the PHL-ATL sample so each route looks distinct in the UI.
     const text = (await readFile(FIXTURE, "utf8")).replaceAll('"PHL"', `"${origin}"`).replaceAll('"ATL"', `"${destination}"`);
     return JSON.parse(text);
   }
-  return frontierBrowser.fetchRoute(origin, destination, date);
+  return frontierBrowser.fetchRoute(origin, destination, date, opts);
 }
 
-export async function searchRoute(origin: string, destination: string, date: string): Promise<RouteResult> {
+export async function searchRoute(
+  origin: string,
+  destination: string,
+  date: string,
+  opts: FetchOptions = {},
+): Promise<RouteResult> {
   const key = `${origin}-${destination}-${date}`;
   const hit = cache.get(key);
-  if (hit && hit.expiresAt > Date.now()) return { ...hit.value, cached: true };
+  if (hit && hit.expiresAt > Date.now()) {
+    opts.onStart?.();
+    return { ...hit.value, cached: true };
+  }
   const pending = inflight.get(key);
   if (pending) return pending;
 
@@ -40,7 +50,7 @@ export async function searchRoute(origin: string, destination: string, date: str
       cached: false,
     };
     try {
-      const raw = await fetchRaw(origin, destination, date);
+      const raw = await fetchRaw(origin, destination, date, opts);
       const flights = parseFlights(raw);
       const result: RouteResult = {
         ...base,
@@ -51,6 +61,7 @@ export async function searchRoute(origin: string, destination: string, date: str
       cache.set(key, { value: result, expiresAt: Date.now() + config.fareCacheTtlMs });
       return result;
     } catch (err) {
+      if (err instanceof AbortedError) throw err;
       const blocked = err instanceof BlockedError;
       return { ...base, status: blocked ? "blocked" : "error", flights: [], message: (err as Error).message };
     }

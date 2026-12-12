@@ -9,6 +9,14 @@ const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const DEBUG_DIR = path.join(REPO_ROOT, "data", "debug");
 
 export class BlockedError extends Error {}
+export class AbortedError extends Error {}
+
+export interface FetchOptions {
+  /** Abort before starting if the caller no longer needs the result. */
+  signal?: AbortSignal;
+  /** Called when a tab actually starts loading this route. */
+  onStart?: () => void;
+}
 
 export function buildSearchUrl(origin: string, destination: string, date: string) {
   const [y, m, d] = date.split("-").map(Number);
@@ -27,13 +35,18 @@ export function buildSearchUrl(origin: string, destination: string, date: string
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** One shared, persistent browser. Requests run one at a time with a random pause between them. */
+/**
+ * One shared, persistent browser with a small pool of hidden tabs.
+ * Up to SEARCH_CONCURRENCY routes load at once; starts are spaced by a random pause.
+ */
 class FrontierBrowser {
   private context: BrowserContext | null = null;
-  private page: Page | null = null;
   private starting: Promise<BrowserContext> | null = null;
-  private queue: Promise<unknown> = Promise.resolve();
-  private lastRequestAt = 0;
+  private idle: Page[] = [];
+  private pageCount = 0;
+  private waiters: Array<(p: Page) => void> = [];
+  private startGate: Promise<void> = Promise.resolve();
+  private lastStartAt = 0;
 
   private async getContext(): Promise<BrowserContext> {
     if (this.context) return this.context;
@@ -59,13 +72,18 @@ class FrontierBrowser {
         });
         ctx.on("close", () => {
           this.context = null;
-          this.page = null;
           this.starting = null;
+          this.idle = [];
+          this.pageCount = 0;
         });
         this.context = ctx;
-        // Reuse one tab for every search so no new windows or tabs pop up.
-        this.page = ctx.pages()[0] ?? (await ctx.newPage());
-        await this.setWindow("hidden");
+        // The window Chrome opens at launch becomes the first tab in the pool.
+        const first = ctx.pages()[0];
+        if (first) {
+          this.pageCount = 1;
+          this.idle.push(first);
+          await this.setWindow(first, "hidden");
+        }
         return ctx;
       })().catch((err) => {
         this.starting = null;
@@ -75,37 +93,69 @@ class FrontierBrowser {
     return this.starting;
   }
 
-  /** Queue a job so only one search runs at a time, spaced out by a random delay. */
-  run<T>(job: () => Promise<T>): Promise<T> {
-    const next = this.queue.then(async () => {
-      const wait = this.lastRequestAt + config.minDelayMs + Math.random() * (config.maxDelayMs - config.minDelayMs) - Date.now();
-      if (wait > 0) await sleep(wait);
+  /** Get a free tab, opening a new hidden one if the pool isn't full, else wait for one. */
+  private async acquirePage(): Promise<Page> {
+    const ctx = await this.getContext();
+    while (this.idle.length) {
+      const p = this.idle.pop()!;
+      if (!p.isClosed()) return p;
+      this.pageCount--;
+    }
+    if (this.pageCount < Math.max(1, config.searchConcurrency)) {
+      this.pageCount++;
       try {
-        return await job();
-      } finally {
-        this.lastRequestAt = Date.now();
+        const p = await ctx.newPage();
+        await this.setWindow(p, "hidden");
+        return p;
+      } catch (err) {
+        this.pageCount--;
+        throw err;
       }
-    });
-    this.queue = next.catch(() => undefined);
-    return next;
+    }
+    return new Promise((resolve) => this.waiters.push(resolve));
   }
 
-  /** Open Frontier's search page for one route and return the fare JSON the page loads. */
-  fetchRoute(origin: string, destination: string, date: string): Promise<unknown> {
-    return this.run(async () => {
-      const ctx = await this.getContext();
-      if (!this.page || this.page.isClosed()) this.page = await ctx.newPage();
-      const page = this.page;
+  private releasePage(p: Page) {
+    if (p.isClosed()) {
+      this.pageCount--;
+      return;
+    }
+    const next = this.waiters.shift();
+    if (next) next(p);
+    else this.idle.push(p);
+  }
+
+  /** Space out the moments searches start, so Frontier sees a human-ish pace even with several tabs. */
+  private waitForStartSlot(): Promise<void> {
+    const slot = this.startGate.then(async () => {
+      const gap = config.minDelayMs + Math.random() * (config.maxDelayMs - config.minDelayMs);
+      const wait = this.lastStartAt + gap - Date.now();
+      if (wait > 0) await sleep(wait);
+      this.lastStartAt = Date.now();
+    });
+    this.startGate = slot.catch(() => undefined);
+    return slot;
+  }
+
+  /** Load Frontier's search page for one route in a hidden tab and return the fare JSON the page loads. */
+  async fetchRoute(origin: string, destination: string, date: string, opts: FetchOptions = {}): Promise<unknown> {
+    const page = await this.acquirePage();
+    try {
+      await this.waitForStartSlot();
+      if (opts.signal?.aborted) throw new AbortedError("Search was stopped.");
+      opts.onStart?.();
       try {
         return await this.loadAndCapture(page, origin, destination, date);
       } catch (err) {
         await this.capture(page, `${origin}-${destination}-${date}`).catch(() => undefined);
         throw err;
       } finally {
-        await this.setWindow("hidden");
+        await this.setWindow(page, "hidden");
         await page.goto("about:blank").catch(() => undefined);
       }
-    });
+    } finally {
+      this.releasePage(page);
+    }
   }
 
   private async loadAndCapture(page: Page, origin: string, destination: string, date: string) {
@@ -144,7 +194,7 @@ class FrontierBrowser {
         if (config.browserMode === "headless") throw new BlockedError("Frontier showed a bot check (DataDome).");
         if (!challengeDeadline) {
           challengeDeadline = Date.now() + config.challengeWaitMs;
-          await this.setWindow("shown");
+          await this.setWindow(page, "shown");
           await page.bringToFront().catch(() => undefined);
         }
       } else if (await page.evaluate(() => document.readyState === "complete").catch(() => false)) {
@@ -163,10 +213,10 @@ class FrontierBrowser {
   }
 
   /** Minimize the Chrome window (hidden mode), or bring it on screen so you can solve a bot check. */
-  private async setWindow(state: "hidden" | "shown") {
-    if (config.browserMode !== "hidden" || !this.context || !this.page) return;
+  private async setWindow(page: Page, state: "hidden" | "shown") {
+    if (config.browserMode !== "hidden" || !this.context) return;
     try {
-      const cdp = await this.context.newCDPSession(this.page);
+      const cdp = await this.context.newCDPSession(page);
       const { windowId } = (await cdp.send("Browser.getWindowForTarget")) as { windowId: number };
       if (state === "hidden") {
         await cdp.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "minimized" } });

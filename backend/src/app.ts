@@ -64,7 +64,11 @@ export function buildApp() {
         "x-accel-buffering": "no",
       });
       let closed = false;
-      res.on("close", () => (closed = true));
+      const abort = new AbortController();
+      res.on("close", () => {
+        closed = true;
+        abort.abort(); // you pressed Stop or closed the tab: skip routes that haven't started
+      });
       const send = (event: string, data: unknown) => {
         if (!closed) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
       };
@@ -72,12 +76,15 @@ export function buildApp() {
 
       send("plan", { routes, date });
       try {
-        for (const r of routes) {
-          if (closed) break; // you pressed Stop or closed the tab
-          send("start", r);
-          const result = await searchRoute(r.origin, r.destination, date);
-          send("route", result);
-        }
+        // All routes are queued at once; the browser pool runs a few in parallel and
+        // each result is sent the moment it finishes.
+        await Promise.all(
+          routes.map((r) =>
+            searchRoute(r.origin, r.destination, date, { signal: abort.signal, onStart: () => send("start", r) })
+              .then((result) => send("route", result))
+              .catch(() => undefined),
+          ),
+        );
         send("done", {});
       } finally {
         clearInterval(ping);
