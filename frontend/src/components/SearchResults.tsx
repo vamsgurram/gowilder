@@ -78,8 +78,10 @@ export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onSto
       .filter((r) => !only || routeKey(r) === only)
       .flatMap((r) => r.flights)
       .filter((f) => (!goWildOnly || f.fares.goWild !== null) && (!nonstopOnly || f.stops === 0));
+    // Never show the same flight twice.
+    const unique = [...new Map(all.map((f) => [`${f.origin}-${f.destination}-${f.id}`, f])).values()];
     const gwOrInf = (f: Flight) => f.fares.goWild ?? Number.POSITIVE_INFINITY;
-    return all.sort((a, b) =>
+    return unique.sort((a, b) =>
       sort === "depart"
         ? a.depart.localeCompare(b.depart)
         : sort === "duration"

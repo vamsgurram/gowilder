@@ -51,7 +51,13 @@ export async function searchRoute(
     };
     try {
       const raw = await fetchRaw(origin, destination, date, opts);
-      const flights = parseFlights(raw);
+      const parsed = parseFlights(raw);
+      // Guard against Frontier answering with a different search (e.g. a mixed-up session).
+      const flights = parsed.filter((f) => f.origin === origin && f.destination === destination);
+      if (parsed.length && !flights.length) {
+        const got = `${parsed[0].origin}-${parsed[0].destination}`;
+        throw new Error(`Frontier returned ${got} instead of ${origin}-${destination}.`);
+      }
       const result: RouteResult = {
         ...base,
         isInternational: parseIsInternational(raw) ?? base.isInternational,

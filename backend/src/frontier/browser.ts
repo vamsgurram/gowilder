@@ -1,7 +1,7 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { BrowserContext, Page, Response } from "playwright";
+import type { Browser, BrowserContext, Page, Response } from "playwright";
 import { config } from "../config.js";
 import { extractEmbeddedJson } from "./parse.js";
 
@@ -35,56 +35,53 @@ export function buildSearchUrl(origin: string, destination: string, date: string
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Cookies that hold one Frontier search session; each tab must have its own or searches overwrite each other. */
+const SESSION_COOKIES = /^(ASP\.NET_SessionId|dotrez|__RequestVerificationToken|prod_traffic_routing)$/i;
+
+type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
+
 /**
- * One shared, persistent browser with a small pool of hidden tabs.
- * Up to SEARCH_CONCURRENCY routes load at once; starts are spaced by a random pause.
+ * One Chrome with a small pool of workers. Each worker is its own browser context (separate cookies, so
+ * its own Frontier session) with one reused hidden tab. Up to SEARCH_CONCURRENCY routes load at once.
+ * Non-session cookies (e.g. the bot-check pass) are saved to disk and shared with every worker.
  */
 class FrontierBrowser {
-  private context: BrowserContext | null = null;
-  private starting: Promise<BrowserContext> | null = null;
+  private browser: Browser | null = null;
+  private starting: Promise<Browser> | null = null;
   private idle: Page[] = [];
-  private pageCount = 0;
+  private workerCount = 0;
   private waiters: Array<(p: Page) => void> = [];
   private startGate: Promise<void> = Promise.resolve();
   private lastStartAt = 0;
+  private stateFile = path.resolve(REPO_ROOT, config.browserProfileDir, "shared-cookies.json");
 
-  private async getContext(): Promise<BrowserContext> {
-    if (this.context) return this.context;
+  private async getBrowser(): Promise<Browser> {
+    if (this.browser) return this.browser;
     if (!this.starting) {
       this.starting = (async () => {
         const { chromium } = await import("playwright");
-        const ctx = await chromium.launchPersistentContext(path.resolve(REPO_ROOT, config.browserProfileDir), {
+        const browser = await chromium.launch({
           channel: config.browserExecutablePath ? undefined : config.browserChannel || undefined,
           executablePath: config.browserExecutablePath,
           headless: config.browserMode === "headless",
-          viewport: { width: 1280, height: 900 },
-          locale: "en-US",
-          timezoneId: "America/New_York",
           args: [
             "--disable-blink-features=AutomationControlled",
-            // Keep pages running normally while the window is minimized.
+            // Keep pages running normally while their windows are minimized.
             "--disable-background-timer-throttling",
             "--disable-backgrounding-occluded-windows",
             "--disable-renderer-backgrounding",
-            ...(config.browserMode === "hidden" ? ["--window-position=-2400,-2400", "--window-size=1280,900"] : []),
+            ...(config.browserMode === "hidden" ? ["--window-position=-2400,-2400"] : []),
           ],
           ignoreDefaultArgs: ["--enable-automation"],
         });
-        ctx.on("close", () => {
-          this.context = null;
+        browser.on("disconnected", () => {
+          this.browser = null;
           this.starting = null;
           this.idle = [];
-          this.pageCount = 0;
+          this.workerCount = 0;
         });
-        this.context = ctx;
-        // The window Chrome opens at launch becomes the first tab in the pool.
-        const first = ctx.pages()[0];
-        if (first) {
-          this.pageCount = 1;
-          this.idle.push(first);
-          await this.setWindow(first, "hidden");
-        }
-        return ctx;
+        this.browser = browser;
+        return browser;
       })().catch((err) => {
         this.starting = null;
         throw err;
@@ -93,22 +90,49 @@ class FrontierBrowser {
     return this.starting;
   }
 
-  /** Get a free tab, opening a new hidden one if the pool isn't full, else wait for one. */
+  private async loadSharedState(): Promise<StorageState | undefined> {
+    try {
+      const state = JSON.parse(await readFile(this.stateFile, "utf8")) as StorageState;
+      return { cookies: state.cookies.filter((c) => !SESSION_COOKIES.test(c.name)), origins: [] };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Save non-session cookies (bot-check pass, etc.) so new workers and restarts reuse them. */
+  private async saveSharedState(page: Page) {
+    try {
+      const state = await page.context().storageState();
+      const cookies = state.cookies.filter((c) => !SESSION_COOKIES.test(c.name));
+      await mkdir(path.dirname(this.stateFile), { recursive: true });
+      await writeFile(this.stateFile, JSON.stringify({ cookies, origins: [] }, null, 2));
+    } catch {
+      /* best-effort */
+    }
+  }
+
+  /** Get a free worker tab, creating a new worker if the pool isn't full, else wait for one. */
   private async acquirePage(): Promise<Page> {
-    const ctx = await this.getContext();
+    const browser = await this.getBrowser();
     while (this.idle.length) {
       const p = this.idle.pop()!;
       if (!p.isClosed()) return p;
-      this.pageCount--;
+      this.workerCount--;
     }
-    if (this.pageCount < Math.max(1, config.searchConcurrency)) {
-      this.pageCount++;
+    if (this.workerCount < Math.max(1, config.searchConcurrency)) {
+      this.workerCount++;
       try {
+        const ctx = await browser.newContext({
+          storageState: await this.loadSharedState(),
+          viewport: { width: 1280, height: 900 },
+          locale: "en-US",
+          timezoneId: "America/New_York",
+        });
         const p = await ctx.newPage();
         await this.setWindow(p, "hidden");
         return p;
       } catch (err) {
-        this.pageCount--;
+        this.workerCount--;
         throw err;
       }
     }
@@ -117,7 +141,7 @@ class FrontierBrowser {
 
   private releasePage(p: Page) {
     if (p.isClosed()) {
-      this.pageCount--;
+      this.workerCount--;
       return;
     }
     const next = this.waiters.shift();
@@ -145,7 +169,9 @@ class FrontierBrowser {
       if (opts.signal?.aborted) throw new AbortedError("Search was stopped.");
       opts.onStart?.();
       try {
-        return await this.loadAndCapture(page, origin, destination, date);
+        const json = await this.loadAndCapture(page, origin, destination, date);
+        await this.saveSharedState(page);
+        return json;
       } catch (err) {
         await this.capture(page, `${origin}-${destination}-${date}`).catch(() => undefined);
         throw err;
@@ -214,9 +240,9 @@ class FrontierBrowser {
 
   /** Minimize the Chrome window (hidden mode), or bring it on screen so you can solve a bot check. */
   private async setWindow(page: Page, state: "hidden" | "shown") {
-    if (config.browserMode !== "hidden" || !this.context) return;
+    if (config.browserMode !== "hidden") return;
     try {
-      const cdp = await this.context.newCDPSession(page);
+      const cdp = await page.context().newCDPSession(page);
       const { windowId } = (await cdp.send("Browser.getWindowForTarget")) as { windowId: number };
       if (state === "hidden") {
         await cdp.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "minimized" } });
@@ -250,7 +276,7 @@ class FrontierBrowser {
   }
 
   async close() {
-    await this.context?.close();
+    await this.browser?.close();
   }
 }
 

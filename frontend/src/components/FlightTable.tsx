@@ -59,7 +59,7 @@ export function FlightTable({ flights, showRoute = false }: { flights: Flight[];
           {flights.map((f) => {
             const gw = f.fares.goWild !== null;
             return (
-              <tr key={f.id} className={`border-b border-slate-100 align-top ${gw ? "bg-brand-50/60" : ""}`}>
+              <tr key={`${f.origin}-${f.destination}-${f.id}`} className={`border-b border-slate-100 align-top ${gw ? "bg-brand-50/60" : ""}`}>
                 {showRoute && (
                   <td className="py-3 pr-3 font-mono font-bold whitespace-nowrap">
                     {f.origin}
