@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import type { Airport, RouteResult } from "@gowilder/shared";
+import type { Airport } from "@gowilder/shared";
 import { ANYWHERE, AirportPicker } from "./components/AirportPicker";
-import { RouteResults } from "./components/RouteResults";
+import { SearchResults } from "./components/SearchResults";
+import { useSearch } from "./useSearch";
 import { useMarkets } from "./useMarkets";
 
 function tomorrowISO() {
@@ -32,9 +33,8 @@ export default function App() {
   const [goWildOnly, setGoWildOnly] = useState(false);
   const [nonstopOnly, setNonstopOnly] = useState(false);
   const [domesticOnly, setDomesticOnly] = useState(true);
-  const [result, setResult] = useState<RouteResult | null>(null);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const { state: search, start, stop } = useSearch();
+  const searching = !!search?.running;
 
   const airports = data?.airports ?? [];
   const byCode = useMemo(() => new Map(airports.map((a) => [a.code, a])), [airports]);
@@ -52,7 +52,7 @@ export default function App() {
     [airports, origins, reach],
   );
 
-  // Routes the search will need to check (shown as a preview; search itself arrives in milestone 2).
+  // Routes the search will check: only pairs Frontier actually flies.
   const routes = useMemo(() => {
     const out: Array<[string, string]> = [];
     for (const o of origins) {
@@ -66,33 +66,23 @@ export default function App() {
     return out;
   }, [origins, destination, domesticOnly, data, byCode]);
 
-  // Milestone 2: one origin to one destination. Multi-origin and Anywhere arrive in milestones 3 and 4.
-  const canSearch = origins.length === 1 && destination !== ANYWHERE && !searching;
+  // Milestone 3: one or more origins to one destination. Anywhere arrives in milestone 4.
+  const canSearch = origins.length > 0 && destination !== ANYWHERE && routes.length > 0 && !searching;
   const searchNote =
     origins.length === 0
       ? "Pick an origin"
-      : origins.length > 1
-        ? "Multiple origins arrive in the next milestone"
-        : destination === ANYWHERE
-          ? "Anywhere arrives in a later milestone"
-          : searching
-            ? "Searching Frontier… (a Chrome window may open)"
-            : `${routes.length} route to check`;
+      : destination === ANYWHERE
+        ? "Anywhere arrives in the next milestone"
+        : searching
+          ? `Searching Frontier… ${Object.keys(search!.results).length}/${search!.planned.length || routes.length}`
+          : routes.length === 0
+            ? "None of these origins fly there"
+            : `${routes.length} route${routes.length === 1 ? "" : "s"} to check`;
 
-  async function runSearch() {
+  function runSearch() {
     if (!canSearch) return;
-    setSearching(true);
-    setSearchError(null);
-    try {
-      const q = new URLSearchParams({ origin: origins[0], destination, date });
-      const r = await fetch(`/api/route?${q}`);
-      if (!r.ok) throw new Error((await r.json().catch(() => ({})))?.error ?? `Server returned ${r.status}`);
-      setResult((await r.json()) as RouteResult);
-    } catch (e) {
-      setSearchError((e as Error).message);
-    } finally {
-      setSearching(false);
-    }
+    const flying = [...new Set(routes.map(([o]) => o))];
+    start(flying, [destination], date);
   }
 
   const destHint = (a: Airport) => (origins.length > 1 ? `from ${reach.get(a.code)} of ${origins.length}` : undefined);
@@ -176,15 +166,11 @@ export default function App() {
           )}
         </section>
 
-        {searchError && (
-          <p className="mt-6 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">Search failed: {searchError}</p>
+        {search && (
+          <SearchResults search={search} airports={byCode} goWildOnly={goWildOnly} nonstopOnly={nonstopOnly} onStop={stop} />
         )}
 
-        {result && (
-          <RouteResults result={result} airports={byCode} goWildOnly={goWildOnly} nonstopOnly={nonstopOnly} />
-        )}
-
-        {!result && origins.length > 0 && routes.length > 1 && (
+        {!search && origins.length > 0 && routes.length > 1 && (
           <section className="mt-6 rounded-2xl bg-white p-6 shadow ring-1 ring-slate-200">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
               Routes this search will cover ({routes.length})

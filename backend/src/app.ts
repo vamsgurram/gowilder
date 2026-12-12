@@ -4,6 +4,7 @@ import { searchRoute } from "./search.js";
 
 const CODE = /^[A-Z]{3}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_ROUTES = 250;
 
 export function buildApp() {
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "info" } });
@@ -24,6 +25,64 @@ export function buildApp() {
       const result = await searchRoute(origin, destination, date);
       if (result.status === "error") req.log.warn({ route: `${origin}-${destination}`, msg: result.message }, "route failed");
       return result;
+    },
+  );
+
+  /**
+   * Streams results for many routes as Server-Sent Events, one route at a time.
+   * GET /api/search?origins=PHL,BWI&destinations=ATL&date=2026-12-13
+   * Events: plan {routes}, start {origin,destination}, route RouteResult, done {}
+   * Only origin/destination pairs Frontier actually flies are searched.
+   */
+  app.get<{ Querystring: { origins?: string; destinations?: string; date?: string } }>(
+    "/api/search",
+    async (req, reply) => {
+      const list = (v?: string) => [...new Set((v ?? "").toUpperCase().split(",").map((s) => s.trim()).filter(Boolean))];
+      const origins = list(req.query.origins);
+      const destinations = list(req.query.destinations);
+      const date = req.query.date ?? "";
+      if (!origins.length || !destinations.length || !DATE.test(date) || ![...origins, ...destinations].every((c) => CODE.test(c))) {
+        return reply.code(400).send({ error: "origins, destinations (comma-separated codes) and date (YYYY-MM-DD) are required" });
+      }
+
+      const markets = await getMarkets(req.log);
+      const routes: Array<{ origin: string; destination: string }> = [];
+      for (const o of origins) {
+        const served = new Set(markets.routes[o] ?? []);
+        for (const d of destinations) if (d !== o && served.has(d)) routes.push({ origin: o, destination: d });
+      }
+      if (routes.length > MAX_ROUTES) {
+        return reply.code(400).send({ error: `That's ${routes.length} routes; the limit is ${MAX_ROUTES} per search.` });
+      }
+
+      reply.hijack();
+      const res = reply.raw;
+      res.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+        connection: "keep-alive",
+        "x-accel-buffering": "no",
+      });
+      let closed = false;
+      res.on("close", () => (closed = true));
+      const send = (event: string, data: unknown) => {
+        if (!closed) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      };
+      const ping = setInterval(() => !closed && res.write(": ping\n\n"), 15_000);
+
+      send("plan", { routes, date });
+      try {
+        for (const r of routes) {
+          if (closed) break; // you pressed Stop or closed the tab
+          send("start", r);
+          const result = await searchRoute(r.origin, r.destination, date);
+          send("route", result);
+        }
+        send("done", {});
+      } finally {
+        clearInterval(ping);
+        res.end();
+      }
     },
   );
 

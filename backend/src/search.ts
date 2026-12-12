@@ -12,7 +12,11 @@ const inflight = new Map<string, Promise<RouteResult>>();
 const FIXTURE = fileURLToPath(new URL("../../data/fixtures/low-fare-availability.PHL-ATL.sample.json", import.meta.url));
 
 async function fetchRaw(origin: string, destination: string, date: string): Promise<unknown> {
-  if (config.fareSource === "fixture") return JSON.parse(await readFile(FIXTURE, "utf8"));
+  if (config.fareSource === "fixture") {
+    // Re-label the PHL-ATL sample so each route looks distinct in the UI.
+    const text = (await readFile(FIXTURE, "utf8")).replaceAll('"PHL"', `"${origin}"`).replaceAll('"ATL"', `"${destination}"`);
+    return JSON.parse(text);
+  }
   return frontierBrowser.fetchRoute(origin, destination, date);
 }
 

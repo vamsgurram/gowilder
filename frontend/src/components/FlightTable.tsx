@@ -31,7 +31,7 @@ function StopsCell({ f }: { f: Flight }) {
   );
 }
 
-export function FlightTable({ flights }: { flights: Flight[] }) {
+export function FlightTable({ flights, showRoute = false }: { flights: Flight[]; showRoute?: boolean }) {
   // Cheapest per column, for highlighting.
   const cheapest = Object.fromEntries(
     COLUMNS.map(({ key }) => {
@@ -45,6 +45,7 @@ export function FlightTable({ flights }: { flights: Flight[] }) {
       <table className="w-full min-w-[640px] text-sm">
         <thead>
           <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
+            {showRoute && <th className="py-2 pr-3 font-semibold">Route</th>}
             <th className="py-2 pr-3 font-semibold">Flight</th>
             <th className="py-2 pr-3 font-semibold">Stops</th>
             {COLUMNS.map((c) => (
@@ -59,6 +60,13 @@ export function FlightTable({ flights }: { flights: Flight[] }) {
             const gw = f.fares.goWild !== null;
             return (
               <tr key={f.id} className={`border-b border-slate-100 align-top ${gw ? "bg-brand-50/60" : ""}`}>
+                {showRoute && (
+                  <td className="py-3 pr-3 font-mono font-bold whitespace-nowrap">
+                    {f.origin}
+                    <span className="text-slate-400">→</span>
+                    {f.destination}
+                  </td>
+                )}
                 <td className="py-3 pr-3">
                   <div className="font-semibold">
                     {time(f.depart)} → {time(f.arrive)}
