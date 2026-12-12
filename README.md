@@ -14,7 +14,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173. The first search opens a Chrome window (driven by Playwright) that loads Frontier's normal search page; leave it open. If Frontier shows a bot check, solve it in that window and the search continues.
+Then open http://localhost:5173. Searches run in a real Chrome (driven by Playwright) that stays minimized in the background; results show only in GoWilder. If Frontier shows a bot check, that window pops up so you can solve it, then hides again. Set `BROWSER_MODE=headless` to never show a window (more likely to be blocked) or `visible` to watch it.
 
 Needs Google Chrome installed. To use Playwright's own Chromium instead, set `BROWSER_CHANNEL=` and run `npx playwright install chromium`.
 

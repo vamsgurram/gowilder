@@ -30,6 +30,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** One shared, persistent browser. Requests run one at a time with a random pause between them. */
 class FrontierBrowser {
   private context: BrowserContext | null = null;
+  private page: Page | null = null;
   private starting: Promise<BrowserContext> | null = null;
   private queue: Promise<unknown> = Promise.resolve();
   private lastRequestAt = 0;
@@ -42,18 +43,29 @@ class FrontierBrowser {
         const ctx = await chromium.launchPersistentContext(path.resolve(REPO_ROOT, config.browserProfileDir), {
           channel: config.browserExecutablePath ? undefined : config.browserChannel || undefined,
           executablePath: config.browserExecutablePath,
-          headless: config.browserHeadless,
+          headless: config.browserMode === "headless",
           viewport: { width: 1280, height: 900 },
           locale: "en-US",
           timezoneId: "America/New_York",
-          args: ["--disable-blink-features=AutomationControlled"],
+          args: [
+            "--disable-blink-features=AutomationControlled",
+            // Keep pages running normally while the window is minimized.
+            "--disable-background-timer-throttling",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-renderer-backgrounding",
+            ...(config.browserMode === "hidden" ? ["--window-position=-2400,-2400", "--window-size=1280,900"] : []),
+          ],
           ignoreDefaultArgs: ["--enable-automation"],
         });
         ctx.on("close", () => {
           this.context = null;
+          this.page = null;
           this.starting = null;
         });
         this.context = ctx;
+        // Reuse one tab for every search so no new windows or tabs pop up.
+        this.page = ctx.pages()[0] ?? (await ctx.newPage());
+        await this.setWindow("hidden");
         return ctx;
       })().catch((err) => {
         this.starting = null;
@@ -82,14 +94,16 @@ class FrontierBrowser {
   fetchRoute(origin: string, destination: string, date: string): Promise<unknown> {
     return this.run(async () => {
       const ctx = await this.getContext();
-      const page = await ctx.newPage();
+      if (!this.page || this.page.isClosed()) this.page = await ctx.newPage();
+      const page = this.page;
       try {
         return await this.loadAndCapture(page, origin, destination, date);
       } catch (err) {
         await this.capture(page, `${origin}-${destination}-${date}`).catch(() => undefined);
         throw err;
       } finally {
-        await page.close().catch(() => undefined);
+        await this.setWindow("hidden");
+        await page.goto("about:blank").catch(() => undefined);
       }
     });
   }
@@ -110,18 +124,27 @@ class FrontierBrowser {
       }
     };
     page.on("response", onResponse);
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout: config.pageTimeoutMs });
+      return await this.waitForFares(page, () => fareJson);
+    } finally {
+      page.off("response", onResponse);
+    }
+  }
 
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: config.pageTimeoutMs });
-
+  private async waitForFares(page: Page, got: () => unknown) {
+    let fareJson: unknown;
     const deadline = Date.now() + config.pageTimeoutMs;
     let challengeDeadline = 0;
     while (Date.now() < deadline || (challengeDeadline && Date.now() < challengeDeadline)) {
+      fareJson = got();
       if (fareJson !== undefined) return fareJson;
 
       if (await this.isChallenge(page)) {
-        if (config.browserHeadless) throw new BlockedError("Frontier showed a bot check (DataDome).");
+        if (config.browserMode === "headless") throw new BlockedError("Frontier showed a bot check (DataDome).");
         if (!challengeDeadline) {
           challengeDeadline = Date.now() + config.challengeWaitMs;
+          await this.setWindow("shown");
           await page.bringToFront().catch(() => undefined);
         }
       } else if (await page.evaluate(() => document.readyState === "complete").catch(() => false)) {
@@ -129,7 +152,7 @@ class FrontierBrowser {
         const embedded = extractEmbeddedJson(await page.content());
         if (embedded !== undefined) {
           await sleep(1500); // give the XHR a moment; it has more fields
-          return fareJson ?? embedded;
+          return got() ?? embedded;
         }
         if (await this.noFlightsMessage(page)) return { flights: [] };
       }
@@ -137,6 +160,24 @@ class FrontierBrowser {
     }
     if (challengeDeadline) throw new BlockedError("Frontier's bot check wasn't cleared in time.");
     throw new Error("Timed out waiting for Frontier's fare data.");
+  }
+
+  /** Minimize the Chrome window (hidden mode), or bring it on screen so you can solve a bot check. */
+  private async setWindow(state: "hidden" | "shown") {
+    if (config.browserMode !== "hidden" || !this.context || !this.page) return;
+    try {
+      const cdp = await this.context.newCDPSession(this.page);
+      const { windowId } = (await cdp.send("Browser.getWindowForTarget")) as { windowId: number };
+      if (state === "hidden") {
+        await cdp.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "minimized" } });
+      } else {
+        await cdp.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal" } });
+        await cdp.send("Browser.setWindowBounds", { windowId, bounds: { left: 80, top: 80, width: 1280, height: 900 } });
+      }
+      await cdp.detach();
+    } catch {
+      /* window controls are best-effort */
+    }
   }
 
   private async isChallenge(page: Page) {
