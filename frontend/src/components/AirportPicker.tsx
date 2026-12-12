@@ -13,7 +13,7 @@ interface BaseProps {
 }
 
 type Props =
-  | (BaseProps & { multiple: true; value: string[]; onChange: (v: string[]) => void; allowAnywhere?: false })
+  | (BaseProps & { multiple: true; value: string[]; onChange: (v: string[]) => void; allowAnywhere?: false; max?: number })
   | (BaseProps & { multiple?: false; value: string; onChange: (v: string) => void; allowAnywhere?: boolean });
 
 /** Searchable airport dropdown. Multi-select shows chips; single-select can offer "Anywhere". */
@@ -27,6 +27,7 @@ export function AirportPicker(props: Props) {
   const listId = useId();
 
   const selected = props.multiple ? props.value : props.value ? [props.value] : [];
+  const full = props.multiple && props.max !== undefined && props.value.length >= props.max;
   const byCode = useMemo(() => new Map(options.map((a) => [a.code, a])), [options]);
 
   const visible = useMemo(() => {
@@ -52,6 +53,7 @@ export function AirportPicker(props: Props) {
 
   function choose(code: string) {
     if (props.multiple) {
+      if (full) return;
       props.onChange([...props.value, code]);
       setQuery("");
       inputRef.current?.focus();
@@ -127,7 +129,11 @@ export function AirportPicker(props: Props) {
               </button>
             </span>
           ))}
+        {full && props.multiple && (
+          <span className="px-1 text-xs text-slate-400">Max {props.max} origins</span>
+        )}
         <input
+          hidden={full}
           ref={inputRef}
           role="combobox"
           aria-expanded={open}
@@ -144,7 +150,7 @@ export function AirportPicker(props: Props) {
         />
       </div>
 
-      {open && (
+      {open && !full && (
         <ul
           id={listId}
           role="listbox"

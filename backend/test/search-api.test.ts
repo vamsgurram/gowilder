@@ -38,10 +38,12 @@ describe("GET /api/search", () => {
     await app.close();
   });
 
-  it("rejects bad input", async () => {
+  it("rejects bad input and more than 3 origins", async () => {
     const app = buildApp();
     const res = await app.inject({ url: "/api/search?origins=PHL&destinations=&date=2026-12-13" });
     expect(res.statusCode).toBe(400);
+    const four = await app.inject({ url: "/api/search?origins=PHL,BWI,DEN,LAS&destinations=ATL&date=2026-12-13" });
+    expect(four.statusCode).toBe(400);
     await app.close();
   });
 });

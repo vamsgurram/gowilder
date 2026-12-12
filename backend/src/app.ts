@@ -5,6 +5,7 @@ import { searchRoute } from "./search.js";
 const CODE = /^[A-Z]{3}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_ROUTES = 250;
+const MAX_ORIGINS = 3;
 
 export function buildApp() {
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "info" } });
@@ -45,6 +46,9 @@ export function buildApp() {
         return reply.code(400).send({ error: "origins, destinations (comma-separated codes) and date (YYYY-MM-DD) are required" });
       }
 
+      if (origins.length > MAX_ORIGINS) {
+        return reply.code(400).send({ error: `Pick at most ${MAX_ORIGINS} origins.` });
+      }
       const markets = await getMarkets(req.log);
       const routes: Array<{ origin: string; destination: string }> = [];
       for (const o of origins) {

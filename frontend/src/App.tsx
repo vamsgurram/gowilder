@@ -5,6 +5,8 @@ import { SearchResults } from "./components/SearchResults";
 import { useSearch } from "./useSearch";
 import { useMarkets } from "./useMarkets";
 
+const MAX_ORIGINS = 3;
+
 function tomorrowISO() {
   const d = new Date();
   d.setDate(d.getDate() + 1);
@@ -106,7 +108,8 @@ export default function App() {
               <div className="grid gap-4 md:grid-cols-[1.4fr_1fr_auto]">
                 <AirportPicker
                   multiple
-                  label="From (one or more)"
+                  max={MAX_ORIGINS}
+                  label={`From (up to ${MAX_ORIGINS})`}
                   placeholder="Type a city or code, e.g. PHL"
                   options={originOptions}
                   value={origins}
