@@ -69,3 +69,17 @@ describe("spansNight", () => {
     expect(spansNight("2026-12-13T10:00:00", "2026-12-13T15:00:00")).toBe(false);
   });
 });
+
+import { fliesOn, parseSchedule, usDateToIso } from "../src/frontier/schedule.js";
+describe("schedule", () => {
+  it("parses Frontier's route calendar", () => {
+    expect(usDateToIso("1/5/2027")).toBe("2027-01-05");
+    const s = parseSchedule({
+      calendarSelectableDays: { disabledDates: ["12/13/2026", "1/5/2027"], lastAvailableDate: "2027-08-16 00:00:00" },
+    })!;
+    expect(fliesOn(s, "2026-12-13")).toBe(false);
+    expect(fliesOn(s, "2026-12-14")).toBe(true);
+    expect(fliesOn(s, "2027-08-17")).toBe(false);
+    expect(parseSchedule({})).toBeNull();
+  });
+});

@@ -32,6 +32,8 @@ export const config = {
   pageTimeoutMs: Number(process.env.PAGE_TIMEOUT_SECONDS ?? 45) * 1000,
   /** How long to wait for you to solve a bot check in the visible window. */
   challengeWaitMs: Number(process.env.CHALLENGE_WAIT_SECONDS ?? 90) * 1000,
+  /** Skip images, fonts and analytics on Frontier's pages so they load faster. */
+  lightPages: bool(process.env.LIGHT_PAGES, true),
   /** How many hidden tabs load routes at the same time. */
   searchConcurrency: Number(process.env.SEARCH_CONCURRENCY ?? 3),
   /** Random pause between the moments any two searches start. */

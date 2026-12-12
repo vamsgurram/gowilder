@@ -1,6 +1,7 @@
 import Fastify from "fastify";
 import { getMarkets } from "./markets.js";
 import { searchRoute } from "./search.js";
+import { pruneBySchedule } from "./frontier/schedule.js";
 
 const CODE = /^[A-Z]{3}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -78,12 +79,14 @@ export function buildApp() {
       };
       const ping = setInterval(() => !closed && res.write(": ping\n\n"), 15_000);
 
-      send("plan", { routes, date });
+      // Skip routes Frontier doesn't fly on this date (checked via its route calendar).
+      const { keep, skipped } = await pruneBySchedule(routes, date);
+      send("plan", { routes: keep, skipped, date });
       try {
         // All routes are queued at once; the browser pool runs a few in parallel and
         // each result is sent the moment it finishes.
         await Promise.all(
-          routes.map((r) =>
+          keep.map((r) =>
             searchRoute(r.origin, r.destination, date, { signal: abort.signal, onStart: () => send("start", r) })
               .then((result) => send("route", result))
               .catch(() => undefined),

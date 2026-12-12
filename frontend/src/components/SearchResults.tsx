@@ -191,7 +191,13 @@ export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onSto
         <div>
           <h2 className="text-xl font-bold">{anywhere ? "Anywhere" : `To ${destLabel}`}</h2>
           <p className="text-sm text-slate-500">
-            {longDate(search.date)} · {total ? `${done} of ${total} route${total === 1 ? "" : "s"} checked` : "Planning…"}
+            {longDate(search.date)} ·{" "}
+            {total
+              ? `${done} of ${total} route${total === 1 ? "" : "s"} checked`
+              : search.running
+                ? "Checking which routes fly that day…"
+                : "No routes fly that day"}
+            {search.skipped.length > 0 && ` · ${search.skipped.length} skipped (no flights that day)`}
           </p>
         </div>
         <div className="flex items-center gap-2 text-sm">

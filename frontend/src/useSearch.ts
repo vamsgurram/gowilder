@@ -9,6 +9,8 @@ export interface PlannedRoute {
 export interface SearchState {
   date: string;
   planned: PlannedRoute[];
+  /** Routes skipped because Frontier has no flights on that date. */
+  skipped: PlannedRoute[];
   results: Record<string, RouteResult>;
   /** Routes loading right now (several run in parallel). */
   active: string[];
@@ -33,7 +35,7 @@ export function useSearch() {
   const start = useCallback(
     (origins: string[], destinations: string[], date: string) => {
       sourceRef.current?.close();
-      setState({ date, planned: [], results: {}, active: [], running: true, stopped: false, error: null });
+      setState({ date, planned: [], skipped: [], results: {}, active: [], running: true, stopped: false, error: null });
 
       const q = new URLSearchParams({ origins: origins.join(","), destinations: destinations.join(","), date });
       const es = new EventSource(`/api/search?${q}`);
@@ -41,8 +43,11 @@ export function useSearch() {
       let finished = false;
 
       es.addEventListener("plan", (e) => {
-        const { routes } = JSON.parse((e as MessageEvent).data) as { routes: PlannedRoute[] };
-        setState((s) => s && { ...s, planned: routes });
+        const { routes, skipped } = JSON.parse((e as MessageEvent).data) as {
+          routes: PlannedRoute[];
+          skipped?: PlannedRoute[];
+        };
+        setState((s) => s && { ...s, planned: routes, skipped: skipped ?? [] });
       });
       es.addEventListener("start", (e) => {
         const r = JSON.parse((e as MessageEvent).data) as PlannedRoute;

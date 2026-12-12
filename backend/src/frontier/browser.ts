@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Browser, BrowserContext, Page, Response } from "playwright";
+import type { Browser, BrowserContext, Page, Request, Response } from "playwright";
 import { config } from "../config.js";
 import { extractEmbeddedJson } from "./parse.js";
 
@@ -37,6 +37,17 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Cookies that hold one Frontier search session; each tab must have its own or searches overwrite each other. */
 const SESSION_COOKIES = /^(ASP\.NET_SessionId|dotrez|__RequestVerificationToken|prod_traffic_routing)$/i;
+
+/** Analytics/ads hosts Frontier's pages load that we never need. */
+const TRACKERS =
+  /(google-analytics|googletagmanager|doubleclick|googleadservices|facebook|tiktok|bing\.com|pinterest|redditstatic|reddit\.com|fullstory|wisepops|quantummetric|mpeasylink|hotjar|clarity\.ms|demdex|adobedtm|omtrdc|yahoo|criteo|snapchat|twitter|linkedin|tealium|optimizely|medallia|qualtrics|onetrust|cookielaw|newrelic|nr-data)/i;
+
+/** Images, fonts, media and trackers slow page loads and aren't needed to read fares. */
+function isHeavy(req: Request) {
+  const type = req.resourceType();
+  if (type === "image" || type === "media" || type === "font") return true;
+  return TRACKERS.test(new URL(req.url()).hostname);
+}
 
 type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
 
@@ -128,6 +139,7 @@ class FrontierBrowser {
           locale: "en-US",
           timezoneId: "America/New_York",
         });
+        if (config.lightPages) await ctx.route("**/*", (route) => (isHeavy(route.request()) ? route.abort() : route.continue()));
         const p = await ctx.newPage();
         await this.setWindow(p, "hidden");
         return p;
@@ -147,6 +159,41 @@ class FrontierBrowser {
     const next = this.waiters.shift();
     if (next) next(p);
     else this.idle.push(p);
+  }
+
+  /**
+   * Fetch several small JSON endpoints on booking.flyfrontier.com from inside a real browser tab
+   * (so cookies and bot protection behave like a normal visit). Returns null for any that fail.
+   */
+  async fetchJsonBatch(paths: string[]): Promise<Array<unknown | null>> {
+    if (!paths.length) return [];
+    const page = await this.acquirePage();
+    try {
+      const base = new URL(config.frontierBaseUrl).origin;
+      await page.goto(`${base}/Resource/GetMarkets`, { waitUntil: "domcontentloaded", timeout: config.pageTimeoutMs });
+      // Passed as a string: tsx/esbuild would otherwise inject helpers that don't exist in the page.
+      const script = `(async (list) => {
+        const out = new Array(list.length).fill(null);
+        let next = 0;
+        const worker = async () => {
+          while (next < list.length) {
+            const i = next++;
+            try {
+              const r = await fetch(list[i], { headers: { accept: "application/json" } });
+              out[i] = r.ok ? await r.json() : null;
+            } catch (e) {
+              out[i] = null;
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: 8 }, worker));
+        return out;
+      })(${JSON.stringify(paths)})`;
+      return (await page.evaluate(script)) as Array<unknown | null>;
+    } finally {
+      await page.goto("about:blank").catch(() => undefined);
+      this.releasePage(page);
+    }
   }
 
   /** Space out the moments searches start, so Frontier sees a human-ish pace even with several tabs. */
