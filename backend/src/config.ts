@@ -22,12 +22,12 @@ export const config = {
   /** Optional explicit browser binary (overrides channel). */
   browserExecutablePath: process.env.BROWSER_EXECUTABLE_PATH || undefined,
   /**
-   * hidden   = real Chrome window kept minimized/off-screen; it only pops up if Frontier shows a bot check (default)
-   * visible  = Chrome window stays on screen
-   * headless = no window at all (more likely to be blocked)
+   * headless = no window or tabs at all (default)
+   * hidden   = real Chrome windows kept minimized; one pops up if Frontier shows a bot check
+   * visible  = Chrome windows stay on screen
    */
   browserMode: ((process.env.BROWSER_MODE ||
-    (bool(process.env.BROWSER_HEADLESS, false) ? "headless" : "hidden")) as "hidden" | "visible" | "headless"),
+    (bool(process.env.BROWSER_HEADLESS, true) ? "headless" : "hidden")) as "hidden" | "visible" | "headless"),
   browserProfileDir: process.env.BROWSER_PROFILE_DIR ?? ".browser-profile",
   pageTimeoutMs: Number(process.env.PAGE_TIMEOUT_SECONDS ?? 45) * 1000,
   /** How long to wait for you to solve a bot check in the visible window. */
