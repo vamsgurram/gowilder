@@ -2,7 +2,7 @@
 
 A personal web app for searching and comparing Frontier Airlines flights, built around getting the most out of a **GoWild! Pass**.
 
-> **Status:** Milestone 1 (foundation and airport dropdowns).
+> **Status:** Milestone 2 (one-route search).
 
 ## Run it (Mac mini)
 
@@ -14,14 +14,18 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173. The API runs on http://127.0.0.1:8787.
+Then open http://localhost:5173. The first search opens a Chrome window (driven by Playwright) that loads Frontier's normal search page; leave it open. If Frontier shows a bot check, solve it in that window and the search continues.
+
+Needs Google Chrome installed. To use Playwright's own Chromium instead, set `BROWSER_CHANNEL=` and run `npx playwright install chromium`.
+
+If a search fails, a snapshot of the page is saved in `data/debug/` (HTML + screenshot) to help fix the parser. The API runs on http://127.0.0.1:8787.
 
 Other commands: `npm test` (backend tests), `npm run typecheck`, `npm run build`.
 
 ## Milestones
 
 1. **Foundation** ✅ Airport dropdowns from Frontier's route list, multi-origin picker, "Anywhere" option, route preview.
-2. One route search via Playwright (GoWild!, Discount Den, standard and bundle fares).
+2. **One route** ✅ Search one origin to one destination via Playwright; fare table with GoWild!, Discount Den, standard and bundle fares, seats left, layovers, overnight flags, GoWild! window note.
 3. Many origins to one destination, streamed results.
 4. Anywhere (domestic by default).
 5. Polish.

@@ -1,3 +1,5 @@
+const bool = (v: string | undefined, d: boolean) => (v === undefined || v === "" ? d : /^(1|true|yes)$/i.test(v));
+
 export const config = {
   host: process.env.BACKEND_HOST ?? "127.0.0.1",
   port: Number(process.env.BACKEND_PORT ?? 8787),
@@ -5,7 +7,28 @@ export const config = {
   marketsSource: (process.env.MARKETS_SOURCE ?? "live") as "live" | "fixture",
   marketsTtlMs: Number(process.env.MARKETS_TTL_HOURS ?? 24) * 60 * 60 * 1000,
   frontierBaseUrl: process.env.FRONTIER_BASE_URL ?? "https://booking.flyfrontier.com",
+  /** Search page URL. Placeholders: {origin} {destination} {date} (YYYY-MM-DD) {dateLong} (e.g. Dec 13, 2026). */
+  searchUrlTemplate:
+    process.env.FRONTIER_SEARCH_URL ??
+    "https://booking.flyfrontier.com/Flight/InternalSelect?o1={origin}&d1={destination}&dd1={dateLong}&ADT=1&mon=true&promo=",
   userAgent:
     process.env.BROWSER_USER_AGENT ??
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+
+  /** "fixture" serves the bundled PHL-ATL sample for every route (UI work without hitting Frontier). */
+  fareSource: (process.env.FARE_SOURCE ?? "live") as "live" | "fixture",
+  /** "chrome" uses your installed Google Chrome; "" uses Playwright's bundled Chromium. */
+  browserChannel: process.env.BROWSER_CHANNEL ?? "chrome",
+  /** Optional explicit browser binary (overrides channel). */
+  browserExecutablePath: process.env.BROWSER_EXECUTABLE_PATH || undefined,
+  browserHeadless: bool(process.env.BROWSER_HEADLESS, false),
+  browserProfileDir: process.env.BROWSER_PROFILE_DIR ?? ".browser-profile",
+  pageTimeoutMs: Number(process.env.PAGE_TIMEOUT_SECONDS ?? 45) * 1000,
+  /** How long to wait for you to solve a bot check in the visible window. */
+  challengeWaitMs: Number(process.env.CHALLENGE_WAIT_SECONDS ?? 90) * 1000,
+  minDelayMs: Number(process.env.MIN_DELAY_SECONDS ?? 3) * 1000,
+  maxDelayMs: Number(process.env.MAX_DELAY_SECONDS ?? 7) * 1000,
+  fareCacheTtlMs: Number(process.env.CACHE_TTL_MINUTES ?? 15) * 60 * 1000,
+  /** Save page HTML + screenshot to data/debug when a route fails. */
+  debugCapture: bool(process.env.DEBUG_CAPTURE, true),
 };

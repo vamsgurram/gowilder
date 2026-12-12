@@ -1,0 +1,61 @@
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import type { RouteResult } from "@gowilder/shared";
+import { config } from "./config.js";
+import { BlockedError, frontierBrowser } from "./frontier/browser.js";
+import { parseFlights, parseIsInternational } from "./frontier/parse.js";
+import { getMarkets } from "./markets.js";
+
+const cache = new Map<string, { value: RouteResult; expiresAt: number }>();
+const inflight = new Map<string, Promise<RouteResult>>();
+
+const FIXTURE = fileURLToPath(new URL("../../data/fixtures/low-fare-availability.PHL-ATL.sample.json", import.meta.url));
+
+async function fetchRaw(origin: string, destination: string, date: string): Promise<unknown> {
+  if (config.fareSource === "fixture") return JSON.parse(await readFile(FIXTURE, "utf8"));
+  return frontierBrowser.fetchRoute(origin, destination, date);
+}
+
+export async function searchRoute(origin: string, destination: string, date: string): Promise<RouteResult> {
+  const key = `${origin}-${destination}-${date}`;
+  const hit = cache.get(key);
+  if (hit && hit.expiresAt > Date.now()) return { ...hit.value, cached: true };
+  const pending = inflight.get(key);
+  if (pending) return pending;
+
+  const job = (async (): Promise<RouteResult> => {
+    const markets = await getMarkets();
+    const dest = markets.airports.find((a) => a.code === destination);
+    const orig = markets.airports.find((a) => a.code === origin);
+    const base = {
+      origin,
+      destination,
+      date,
+      isInternational: !(dest?.isDomestic ?? true) || !(orig?.isDomestic ?? true),
+      fetchedAt: new Date().toISOString(),
+      cached: false,
+    };
+    try {
+      const raw = await fetchRaw(origin, destination, date);
+      const flights = parseFlights(raw);
+      const result: RouteResult = {
+        ...base,
+        isInternational: parseIsInternational(raw) ?? base.isInternational,
+        status: flights.length ? "ok" : "no-flights",
+        flights,
+      };
+      cache.set(key, { value: result, expiresAt: Date.now() + config.fareCacheTtlMs });
+      return result;
+    } catch (err) {
+      const blocked = err instanceof BlockedError;
+      return { ...base, status: blocked ? "blocked" : "error", flights: [], message: (err as Error).message };
+    }
+  })();
+
+  inflight.set(key, job);
+  try {
+    return await job;
+  } finally {
+    inflight.delete(key);
+  }
+}
