@@ -195,9 +195,11 @@ class FrontierBrowser {
             } catch (e) {
               out[i] = null;
             }
+            // Gentle pace: bursts of calls get the whole IP refused (HTTP 406) for a while.
+            await new Promise((res) => setTimeout(res, 300 + Math.random() * 300));
           }
         };
-        await Promise.all(Array.from({ length: 8 }, worker));
+        await Promise.all(Array.from({ length: 2 }, worker));
         return out;
       })(${JSON.stringify(paths)})`;
       return (await page.evaluate(script)) as Array<unknown | null>;

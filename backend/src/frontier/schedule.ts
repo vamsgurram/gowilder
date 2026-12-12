@@ -7,7 +7,7 @@ interface Schedule {
   lastAvailable: string | null; // YYYY-MM-DD
 }
 
-const TTL_MS = 6 * 60 * 60 * 1000;
+const TTL_MS = 24 * 60 * 60 * 1000; // schedules rarely change; look each route up at most once a day
 const cache = new Map<string, { value: Schedule; expiresAt: number }>();
 
 /** "12/3/2026" -> "2026-12-03" */
@@ -32,7 +32,7 @@ export function fliesOn(s: Schedule, date: string) {
 
 /**
  * Split routes into ones that have flights on `date` and ones that don't, using Frontier's
- * RetrieveSchedule calendar (about 0.1 s per route, done in parallel). If the lookup fails,
+ * RetrieveSchedule calendar (two at a time, gently paced, cached for a day). If the lookup fails,
  * the route is kept, so nothing is ever skipped by mistake.
  */
 export async function pruneBySchedule<T extends { origin: string; destination: string }>(
