@@ -106,7 +106,11 @@ function summarizeDestinations(search: SearchState): DestSummary[] {
     }
     by.set(r.destination, d);
   }
-  const rank = (d: DestSummary) => (d.cheapestGoWild ?? (d.pending ? 1e6 : 1e7) + (d.cheapestOther ?? 0));
+  // GoWild! by price, then checked-without-GoWild!, then still searching, then couldn't check.
+  const failed = (d: DestSummary) =>
+    !d.pending && d.routes.length > 0 && d.routes.every((r) => r.status === "blocked" || r.status === "error");
+  const rank = (d: DestSummary) =>
+    d.cheapestGoWild ?? (failed(d) ? 3e6 : d.pending ? 2e6 : 1e6 + (d.cheapestOther ?? 0));
   return [...by.values()].sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code));
 }
 

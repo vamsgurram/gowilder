@@ -34,6 +34,8 @@ export const config = {
   challengeWaitMs: Number(process.env.CHALLENGE_WAIT_SECONDS ?? 90) * 1000,
   /** Skip images, fonts and analytics on Frontier's pages so they load faster. */
   lightPages: bool(process.env.LIGHT_PAGES, true),
+  /** Frontier refuses a session after ~5 searches, so each worker starts a fresh one after this many. */
+  searchesPerSession: Number(process.env.SEARCHES_PER_SESSION ?? 4),
   /** How many hidden tabs load routes at the same time. */
   searchConcurrency: Number(process.env.SEARCH_CONCURRENCY ?? 3),
   /** Random pause between the moments any two searches start. */

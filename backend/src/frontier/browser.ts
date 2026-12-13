@@ -9,6 +9,8 @@ const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const DEBUG_DIR = path.join(REPO_ROOT, "data", "debug");
 
 export class BlockedError extends Error {}
+/** Frontier refuses a session (HTTP 406) after a handful of searches; a fresh session works again. */
+export class SessionRefusedError extends BlockedError {}
 export class AbortedError extends Error {}
 
 export interface FetchOptions {
@@ -129,40 +131,54 @@ class FrontierBrowser {
     }
   }
 
+  /** Searches done by each worker's current session. */
+  private uses = new WeakMap<Page, number>();
+
+  /** A new worker: its own browser context (fresh Frontier session) with one hidden tab. */
+  private async createWorkerPage(browser: Browser): Promise<Page> {
+    const ctx = await browser.newContext({
+      storageState: await this.loadSharedState(),
+      userAgent: this.userAgent ?? undefined,
+      viewport: { width: 1280, height: 900 },
+      locale: "en-US",
+      timezoneId: "America/New_York",
+    });
+    if (config.lightPages) await ctx.route("**/*", (route) => (isHeavy(route.request()) ? route.abort() : route.continue()));
+    const p = await ctx.newPage();
+    await this.fixClientHints(p);
+    await this.setWindow(p, "hidden");
+    return p;
+  }
+
   /** Get a free worker tab, creating a new worker if the pool isn't full, else wait for one. */
   private async acquirePage(): Promise<Page> {
     const browser = await this.getBrowser();
     while (this.idle.length) {
       const p = this.idle.pop()!;
       if (!p.isClosed()) return p;
-      this.workerCount--;
+      this.workerCount = Math.max(0, this.workerCount - 1);
     }
     if (this.workerCount < Math.max(1, config.searchConcurrency)) {
       this.workerCount++;
       try {
-        const ctx = await browser.newContext({
-          storageState: await this.loadSharedState(),
-          userAgent: this.userAgent ?? undefined,
-          viewport: { width: 1280, height: 900 },
-          locale: "en-US",
-          timezoneId: "America/New_York",
-        });
-        if (config.lightPages) await ctx.route("**/*", (route) => (isHeavy(route.request()) ? route.abort() : route.continue()));
-        const p = await ctx.newPage();
-        await this.fixClientHints(p);
-        await this.setWindow(p, "hidden");
-        return p;
+        return await this.createWorkerPage(browser);
       } catch (err) {
         this.workerCount--;
         throw err;
       }
     }
     const p = await new Promise<Page | null>((resolve) => this.waiters.push(resolve));
-    return p ?? this.acquirePage(); // null = that worker closed; get or create another
+    return p ?? this.acquirePage(); // null = that worker retired; get or create another
   }
 
-  private releasePage(p: Page) {
-    if (p.isClosed()) {
+  /**
+   * Return a worker to the pool. Its session is retired (context closed, a fresh one made on demand)
+   * when asked, or once it has done SEARCHES_PER_SESSION searches, before Frontier starts refusing it.
+   */
+  private releasePage(p: Page, retire = false) {
+    const worn = (this.uses.get(p) ?? 0) >= Math.max(1, config.searchesPerSession);
+    if (p.isClosed() || retire || worn) {
+      if (!p.isClosed()) void p.context().close().catch(() => undefined);
       this.workerCount = Math.max(0, this.workerCount - 1);
       this.waiters.shift()?.(null);
       return;
@@ -204,8 +220,8 @@ class FrontierBrowser {
       })(${JSON.stringify(paths)})`;
       return (await page.evaluate(script)) as Array<unknown | null>;
     } finally {
-      await page.goto("about:blank").catch(() => undefined);
-      this.releasePage(page);
+      // Calendar lookups use up a session's allowance, so never reuse this one for searches.
+      this.releasePage(page, true);
     }
   }
 
@@ -227,10 +243,14 @@ class FrontierBrowser {
     try {
       return await this.fetchRouteOnce(origin, destination, date, opts);
     } catch (err) {
-      // If headless got refused (or this tab died because we were switching), retry once with real windows.
-      if (modeAtStart === "headless" && !(err instanceof AbortedError) && (err instanceof BlockedError || this.mode !== modeAtStart)) {
+      if (err instanceof AbortedError) throw err;
+      const retryOpts = { ...opts, onStart: undefined };
+      // Session worn out: that worker was retired, so a retry gets a fresh session.
+      if (err instanceof SessionRefusedError) return this.fetchRouteOnce(origin, destination, date, retryOpts);
+      // A bot check in headless (or this tab died because we were switching): retry once with real windows.
+      if (modeAtStart === "headless" && (err instanceof BlockedError || this.mode !== modeAtStart)) {
         await this.fallBackToHidden();
-        return this.fetchRouteOnce(origin, destination, date, { ...opts, onStart: undefined });
+        return this.fetchRouteOnce(origin, destination, date, retryOpts);
       }
       throw err;
     }
@@ -238,23 +258,26 @@ class FrontierBrowser {
 
   private async fetchRouteOnce(origin: string, destination: string, date: string, opts: FetchOptions): Promise<unknown> {
     const page = await this.acquirePage();
+    let refused = false;
     try {
       await this.waitForStartSlot();
       if (opts.signal?.aborted) throw new AbortedError("Search was stopped.");
       opts.onStart?.();
+      this.uses.set(page, (this.uses.get(page) ?? 0) + 1);
       try {
         const json = await this.loadAndCapture(page, origin, destination, date);
         await this.saveSharedState(page);
         return json;
       } catch (err) {
-        await this.capture(page, `${origin}-${destination}-${date}`).catch(() => undefined);
+        refused = err instanceof SessionRefusedError;
+        if (!refused) await this.capture(page, `${origin}-${destination}-${date}`).catch(() => undefined);
         throw err;
       } finally {
         await this.setWindow(page, "hidden");
-        await page.goto("about:blank").catch(() => undefined);
+        if (!refused) await page.goto("about:blank").catch(() => undefined);
       }
     } finally {
-      this.releasePage(page);
+      this.releasePage(page, refused);
     }
   }
 
@@ -275,9 +298,13 @@ class FrontierBrowser {
     };
     page.on("response", onResponse);
     try {
-      const res = await page.goto(url, { waitUntil: "domcontentloaded", timeout: config.pageTimeoutMs });
+      const res = await page.goto(url, { waitUntil: "domcontentloaded", timeout: config.pageTimeoutMs }).catch((err: Error) => {
+        // Chrome reports an error status with an empty body (Frontier's 406) as a navigation failure.
+        if (/ERR_HTTP_RESPONSE_CODE_FAILURE/.test(err.message)) throw new SessionRefusedError("Frontier refused the page (HTTP 406).");
+        throw err;
+      });
       if (res && (res.status() === 403 || res.status() === 406)) {
-        throw new BlockedError(`Frontier refused the page (HTTP ${res.status()}).`);
+        throw new SessionRefusedError(`Frontier refused the page (HTTP ${res.status()}).`);
       }
       return await this.waitForFares(page, () => fareJson);
     } finally {
