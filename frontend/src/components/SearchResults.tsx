@@ -3,6 +3,7 @@ import type { Airport, Flight, RouteResult } from "@gowilder/shared";
 import { goWildWindow } from "../gowild";
 import { longDate, money } from "../format";
 import { routeKey, type SearchState } from "../useSearch";
+import { SortMenu } from "./SortMenu";
 import { FlightTable } from "./FlightTable";
 
 type SortKey = "depart" | "goWild" | "duration";
@@ -326,18 +327,16 @@ export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onSto
             </button>
           )}
         </p>
-        <label className="flex items-center gap-2 text-sm text-slate-600">
-          Sort by
-          <select
-            className="rounded-lg border border-slate-300 bg-surface px-2 py-1 text-sm"
-            value={sort}
-            onChange={(e) => setSort(e.target.value as SortKey)}
-          >
-            <option value="goWild">GoWild! price</option>
-            <option value="depart">Departure time</option>
-            <option value="duration">Duration</option>
-          </select>
-        </label>
+        <SortMenu
+          label="Sort by"
+          value={sort}
+          onChange={setSort}
+          options={[
+            { value: "goWild", label: "GoWild! price" },
+            { value: "depart", label: "Departure time" },
+            { value: "duration", label: "Duration" },
+          ]}
+        />
       </div>
 
       <div className="mt-2">

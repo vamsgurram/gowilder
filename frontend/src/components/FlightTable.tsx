@@ -11,7 +11,6 @@ const COLUMNS: Array<{ key: keyof Fares; label: string; dot: string; edge: strin
 export function FareLegend() {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-500">
-      <span className="uppercase tracking-wider">Prices</span>
       {COLUMNS.map((c) => (
         <span key={c.key} className="inline-flex items-center gap-1.5 text-slate-600">
           <span className={`h-2.5 w-2.5 rounded-sm ${c.dot}`} />
@@ -44,16 +43,14 @@ function SeatsBadge({ n }: { n: number | null }) {
 function StopsCell({ f }: { f: Flight }) {
   if (f.stops === 0) return <span className="font-medium text-brand-700">Nonstop</span>;
   return (
-    <div className="space-y-0.5">
-      <div>
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span>
         {f.stops} stop{f.stops > 1 ? "s" : ""} <span className="font-mono text-slate-500">{f.via.join(", ")}</span>
-      </div>
-      <div className="flex flex-wrap gap-1">
-        <span className="text-xs text-slate-500">{duration(f.longestLayoverMin)} layover</span>
-        {f.overnight && (
-          <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">Overnight</span>
-        )}
-      </div>
+      </span>
+      <span className="text-xs text-slate-500">· {duration(f.longestLayoverMin)} layover</span>
+      {f.overnight && (
+        <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">Overnight</span>
+      )}
     </div>
   );
 }
