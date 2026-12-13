@@ -70,8 +70,8 @@ export default function App() {
     return out;
   }, [origins, destinations, anywhere, domesticOnly, data, byCode]);
 
-  // Rough time estimate: ~1 s per route over 2 sessions, plus ~10 s to open each session's first page.
-  const estSeconds = Math.round(routes.length * 0.7 + 10);
+  // Rough time estimate: one search starts every ~4.5 s (the pace Frontier tolerates), plus ~10 s to open Frontier.
+  const estSeconds = Math.round(routes.length * 4.5 + 10);
   const estimate = estSeconds < 90 ? `${Math.ceil(estSeconds / 10) * 10} s` : `${Math.round(estSeconds / 60)} min`;
   const canSearch = origins.length > 0 && routes.length > 0 && !searching;
   const searchNote =
@@ -81,7 +81,7 @@ export default function App() {
         ? `Searching Frontier… ${Object.keys(search!.results).length}/${search!.planned.length || routes.length}`
         : routes.length === 0
           ? "None of these origins fly there"
-          : `${routes.length} route${routes.length === 1 ? "" : "s"} to check${routes.length > 20 ? ` · about ${estimate}` : ""}`;
+          : `${routes.length} route${routes.length === 1 ? "" : "s"} to check${routes.length > 8 ? ` · about ${estimate}` : ""}`;
 
   function runSearch() {
     if (!canSearch) return;
@@ -127,7 +127,7 @@ export default function App() {
                 />
                 <AirportPicker
                   multiple
-                  label="To (any number, or leave empty for anywhere)"
+                  label="To (leave empty for anywhere)"
                   placeholder="Anywhere, or pick destinations"
                   options={destinationOptions}
                   value={destinations}
@@ -154,13 +154,13 @@ export default function App() {
                 {anywhere && (
                   <Toggle label="Domestic only" checked={domesticOnly} onChange={setDomesticOnly} />
                 )}
-                <div className="ml-auto flex items-center gap-3">
-                  <span className="text-sm text-slate-500">{searchNote}</span>
+                <div className="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:items-center sm:gap-3">
+                  <span className="text-sm text-slate-500 sm:text-right">{searchNote}</span>
                   <button
                     type="button"
                     disabled={!canSearch}
                     onClick={runSearch}
-                    className="glow inline-flex items-center gap-2 rounded-xl bg-brand-600 px-6 py-2.5 font-display text-sm font-semibold uppercase tracking-widest text-slate-50 transition hover:bg-brand-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+                    className="glow inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 py-2.5 font-display text-sm font-semibold uppercase tracking-widest text-slate-50 transition hover:bg-brand-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
                   >
                     {searching && (
                       <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
