@@ -9,7 +9,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // Big airports first: they're the likeliest to have GoWild! seats.
 const PRIORITY = ["ATL", "DEN", "MCO", "LAS", "PHL", "MIA", "TPA", "FLL", "CLE", "DFW", "ORD", "MDW", "IAH", "CLT", "DTW", "MSP", "PHX", "LAX", "SFO", "SEA", "BOS", "BWI", "EWR", "LGA", "IAD", "DCA", "CVG", "CMH", "IND", "BNA", "STL", "MCI", "MSY", "SAN", "SLC", "AUS", "SAT", "RDU", "JAX", "PIT"];
 
-const MAX_ROUTES = 250;
+const MAX_ROUTES = 500;
 const MAX_ORIGINS = 3;
 
 export function buildApp() {

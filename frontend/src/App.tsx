@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Airport } from "@gowilder/shared";
-import { ANYWHERE, AirportPicker } from "./components/AirportPicker";
+import { AirportPicker } from "./components/AirportPicker";
 import { SearchResults } from "./components/SearchResults";
 import { useSearch } from "./useSearch";
 import { useMarkets } from "./useMarkets";
@@ -30,7 +30,9 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
 export default function App() {
   const { data, error, loading } = useMarkets();
   const [origins, setOrigins] = useState<string[]>([]);
-  const [destination, setDestination] = useState<string>(ANYWHERE);
+  // Empty means "anywhere Frontier flies".
+  const [destinations, setDestinations] = useState<string[]>([]);
+  const anywhere = destinations.length === 0;
   const [date, setDate] = useState(tomorrowISO());
   const [goWildOnly, setGoWildOnly] = useState(false);
   const [nonstopOnly, setNonstopOnly] = useState(false);
@@ -59,14 +61,14 @@ export default function App() {
     const out: Array<[string, string]> = [];
     for (const o of origins) {
       for (const d of data?.routes[o] ?? []) {
-        if (destination !== ANYWHERE && d !== destination) continue;
-        if (destination === ANYWHERE && domesticOnly && !byCode.get(d)?.isDomestic) continue;
+        if (!anywhere && !destinations.includes(d)) continue;
+        if (anywhere && domesticOnly && !byCode.get(d)?.isDomestic) continue;
         if (origins.includes(d)) continue;
         out.push([o, d]);
       }
     }
     return out;
-  }, [origins, destination, domesticOnly, data, byCode]);
+  }, [origins, destinations, anywhere, domesticOnly, data, byCode]);
 
   // Rough time estimate: ~1 s per route over 2 sessions, plus ~10 s to open each session's first page.
   const estSeconds = Math.round(routes.length * 0.7 + 10);
@@ -117,12 +119,12 @@ export default function App() {
                   onChange={setOrigins}
                 />
                 <AirportPicker
-                  label="To"
-                  placeholder="Anywhere"
-                  allowAnywhere
+                  multiple
+                  label="To (any number, or leave empty for anywhere)"
+                  placeholder="Anywhere, or pick destinations"
                   options={destinationOptions}
-                  value={destination}
-                  onChange={setDestination}
+                  value={destinations}
+                  onChange={setDestinations}
                   hint={destHint}
                 />
                 <div>
@@ -142,7 +144,7 @@ export default function App() {
               <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
                 <Toggle label="GoWild! only" checked={goWildOnly} onChange={setGoWildOnly} />
                 <Toggle label="Nonstop only" checked={nonstopOnly} onChange={setNonstopOnly} />
-                {destination === ANYWHERE && (
+                {anywhere && (
                   <Toggle label="Domestic only" checked={domesticOnly} onChange={setDomesticOnly} />
                 )}
                 <div className="ml-auto flex items-center gap-3">
