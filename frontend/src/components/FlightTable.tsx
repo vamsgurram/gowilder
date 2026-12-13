@@ -18,14 +18,26 @@ export function FareLegend() {
           {c.label}
         </span>
       ))}
+      <span className="inline-flex items-center gap-1.5 text-slate-600">
+        <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-0.5 font-mono text-[9px] font-extrabold text-slate-50">
+          3
+        </span>
+        seats left
+      </span>
     </div>
   );
 }
 
+/** Seats left, as a small amber circle on the tile's corner. */
 function SeatsBadge({ n }: { n: number | null }) {
   if (n === null) return null;
   return (
-    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">{n} left</span>
+    <span
+      title={`${n} seat${n === 1 ? "" : "s"} left`}
+      className="absolute -left-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1 font-mono text-[11px] font-extrabold leading-none text-slate-50 ring-2 ring-surface-2"
+    >
+      {n}
+    </span>
   );
 }
 
@@ -96,7 +108,7 @@ export function FlightTable({ flights, showRoute = false }: { flights: Flight[];
                   <div
                     key={key}
                     title={label}
-                    className={`rounded-lg border-l-[3px] px-2.5 py-2 text-right ${
+                    className={`relative rounded-lg border-l-[3px] px-2.5 py-2 text-right ${
                       isGw ? `glow bg-brand-600/90 text-slate-50 ${edge}` : `bg-slate-100 ring-1 ring-slate-200 ${edge}`
                     } ${v === null ? "opacity-50" : ""}`}
                   >
