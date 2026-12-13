@@ -44,6 +44,11 @@ export const config = {
   // Look up each route in Frontier's calendar first and skip routes with no flights that day. Off by default:
   // the ~60 extra calls delay the start by 30+ s and use up the rate-limit allowance, saving little time.
   scheduleCheck: bool(process.env.SCHEDULE_CHECK, false),
+  /** Sharing the app: searches take turns. */
+  maxRoutesPerSearch: Number(process.env.MAX_ROUTES_PER_SEARCH ?? 500),
+  concurrentSearches: Number(process.env.CONCURRENT_SEARCHES ?? 1),
+  maxWaitingSearches: Number(process.env.MAX_WAITING_SEARCHES ?? 8),
+  maxSearchesPerPerson: Number(process.env.MAX_SEARCHES_PER_PERSON ?? 2),
   searchConcurrency: Number(process.env.SEARCH_CONCURRENCY ?? 2),
   /** Random pause between the moments any two searches start. */
   minDelayMs: Number(process.env.MIN_DELAY_SECONDS ?? 4) * 1000,

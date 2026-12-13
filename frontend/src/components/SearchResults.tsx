@@ -214,7 +214,9 @@ export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onSto
             {total
               ? `${done} of ${total} route${total === 1 ? "" : "s"} checked`
               : search.running
-                ? "Checking which routes fly that day…"
+                ? search.ahead
+                  ? `Waiting in line: ${search.ahead} search${search.ahead === 1 ? "" : "es"} ahead of yours…`
+                  : "Starting…"
                 : "No routes fly that day"}
             {search.skipped.length > 0 && ` · ${search.skipped.length} skipped (no flights that day)`}
           </p>

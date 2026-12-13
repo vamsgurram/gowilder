@@ -15,6 +15,8 @@ export interface SearchState {
   /** Routes loading right now (several run in parallel). */
   active: string[];
   running: boolean;
+  /** Searches in front of this one (when several people use the app). null = it is this search's turn. */
+  ahead: number | null;
   stopped: boolean;
   error: string | null;
 }
@@ -35,19 +37,31 @@ export function useSearch() {
   const start = useCallback(
     (origins: string[], destinations: string[], date: string) => {
       sourceRef.current?.close();
-      setState({ date, planned: [], skipped: [], results: {}, active: [], running: true, stopped: false, error: null });
+      setState({ date, planned: [], skipped: [], results: {}, active: [], running: true, ahead: null, stopped: false, error: null });
 
       const q = new URLSearchParams({ origins: origins.join(","), destinations: destinations.join(","), date });
       const es = new EventSource(`/api/search?${q}`);
       sourceRef.current = es;
       let finished = false;
 
+      es.addEventListener("queued", (e) => {
+        const { ahead } = JSON.parse((e as MessageEvent).data) as { ahead: number };
+        setState((s) => s && { ...s, ahead });
+      });
+      es.addEventListener("problem", (e) => {
+        // The server refused or couldn't start this search (too busy, too many of your searches, etc.).
+        const data = (e as MessageEvent).data;
+        if (!data) return;
+        finished = true;
+        es.close();
+        setState((s) => s && { ...s, running: false, active: [], error: (JSON.parse(data) as { message: string }).message });
+      });
       es.addEventListener("plan", (e) => {
         const { routes, skipped } = JSON.parse((e as MessageEvent).data) as {
           routes: PlannedRoute[];
           skipped?: PlannedRoute[];
         };
-        setState((s) => s && { ...s, planned: routes, skipped: skipped ?? [] });
+        setState((s) => s && { ...s, ahead: null, planned: routes, skipped: skipped ?? [] });
       });
       es.addEventListener("start", (e) => {
         const r = JSON.parse((e as MessageEvent).data) as PlannedRoute;

@@ -7,6 +7,7 @@ process.env.LOG_LEVEL = "silent";
 // The first route Frontier "refuses"; everything after it must be paused, not searched.
 let calls = 0;
 vi.mock("../src/search.js", () => ({
+  allCached: () => false,
   searchRoute: async (origin: string, destination: string, date: string, opts: { signal?: AbortSignal; onStart?: () => void }) => {
     if (opts.signal?.aborted) throw new Error("aborted");
     opts.onStart?.();

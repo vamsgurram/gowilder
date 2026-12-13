@@ -60,3 +60,5 @@ Personal, non-commercial project. Not affiliated with Frontier Airlines. Any dat
 ## Phone access
 
 See [docs/phone-access.md](docs/phone-access.md): `npm run serve:awake` on the Mac mini plus Tailscale gives you the app on your phone from anywhere.
+
+To share a public link with friends (no app needed on their side), see [docs/share-with-friends.md](docs/share-with-friends.md).

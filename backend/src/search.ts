@@ -84,3 +84,8 @@ export async function searchRoute(
     inflight.delete(key);
   }
 }
+
+/** True when every route is already cached, so a search needs no turn in line and no Frontier requests. */
+export function allCached(routes: Array<{ origin: string; destination: string }>, date: string) {
+  return routes.every((r) => (cache.get(`${r.origin}-${r.destination}-${date}`)?.expiresAt ?? 0) > Date.now());
+}

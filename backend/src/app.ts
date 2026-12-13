@@ -5,7 +5,8 @@ import fastifyStatic from "@fastify/static";
 import { config } from "./config.js";
 import { getMarkets } from "./markets.js";
 import type { RouteResult } from "@gowilder/shared";
-import { searchRoute } from "./search.js";
+import { allCached, searchRoute } from "./search.js";
+import { SearchQueue } from "./queue.js";
 import { pruneBySchedule } from "./frontier/schedule.js";
 
 const CODE = /^[A-Z]{3}$/;
@@ -13,11 +14,12 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // Big airports first: they're the likeliest to have GoWild! seats.
 const PRIORITY = ["ATL", "DEN", "MCO", "LAS", "PHL", "MIA", "TPA", "FLL", "CLE", "DFW", "ORD", "MDW", "IAH", "CLT", "DTW", "MSP", "PHX", "LAX", "SFO", "SEA", "BOS", "BWI", "EWR", "LGA", "IAD", "DCA", "CVG", "CMH", "IND", "BNA", "STL", "MCI", "MSY", "SAN", "SLC", "AUS", "SAT", "RDU", "JAX", "PIT"];
 
-const MAX_ROUTES = 500;
 const MAX_ORIGINS = 3;
 
 export function buildApp() {
-  const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "info" } });
+  // trustProxy: behind Tailscale Funnel the real visitor address arrives in X-Forwarded-For.
+  const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "info" }, trustProxy: true });
+  const queue = new SearchQueue(config.concurrentSearches, config.maxWaitingSearches, config.maxSearchesPerPerson);
 
   // If the web app has been built, serve it from here too, so one port (and one Tailscale link) does it all.
   if (existsSync(path.join(config.webDir, "index.html"))) {
@@ -72,8 +74,8 @@ export function buildApp() {
         const served = new Set(markets.routes[o] ?? []);
         for (const d of destinations) if (d !== o && served.has(d)) routes.push({ origin: o, destination: d });
       }
-      if (routes.length > MAX_ROUTES) {
-        return reply.code(400).send({ error: `That's ${routes.length} routes; the limit is ${MAX_ROUTES} per search.` });
+      if (routes.length > config.maxRoutesPerSearch) {
+        return reply.code(400).send({ error: `That's ${routes.length} routes; the limit is ${config.maxRoutesPerSearch} per search.` });
       }
 
       reply.hijack();
@@ -95,10 +97,23 @@ export function buildApp() {
       };
       const ping = setInterval(() => !closed && res.write(": ping\n\n"), 15_000);
 
+      // Take a turn in line (searches already fully cached need no turn).
+      let release: () => void = () => undefined;
+      if (!allCached(routes, date)) {
+        try {
+          release = await queue.acquire(req.ip, abort.signal, (ahead) => send("queued", { ahead }));
+        } catch (err) {
+          send("problem", { message: (err as Error).message });
+          clearInterval(ping);
+          res.end();
+          return;
+        }
+      }
+
       // Skip routes Frontier doesn't fly on this date (checked via its route calendar).
-      const { keep, skipped } = await pruneBySchedule(routes, date);
-      send("plan", { routes: keep, skipped, date });
       try {
+        const { keep, skipped } = await pruneBySchedule(routes, date);
+        send("plan", { routes: keep, skipped, date });
         // Likely GoWild! destinations first (big airports), so the useful results show up early.
         const rank = (code: string) => {
           const i = PRIORITY.indexOf(code);
@@ -138,6 +153,7 @@ export function buildApp() {
         );
         send("done", {});
       } finally {
+        release();
         clearInterval(ping);
         res.end();
       }
