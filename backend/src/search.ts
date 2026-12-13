@@ -71,9 +71,9 @@ export async function searchRoute(
       const blocked = err instanceof BlockedError && !(err instanceof SessionRefusedError);
       const message =
         err instanceof SessionRefusedError
-          ? "Frontier is temporarily refusing searches (too many in a short time). Try this route again in a few minutes."
+          ? "Frontier is temporarily refusing searches (too many in a short time). Try again in a few minutes."
           : (err as Error).message;
-      return { ...base, status: blocked ? "blocked" : "error", flights: [], message };
+      return { ...base, status: blocked ? "blocked" : "error", flights: [], message, rateLimited: err instanceof SessionRefusedError };
     }
   })();
 

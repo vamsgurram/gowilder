@@ -40,6 +40,9 @@ function RouteChip({ r, result, current, active, onClick }: {
   } else if (result?.status === "no-flights") {
     tone = "bg-white text-slate-400 ring-1 ring-slate-200";
     detail = "no flights";
+  } else if (result?.status === "paused") {
+    tone = "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
+    detail = "paused";
   } else if (result?.status === "blocked") {
     tone = "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
     detail = "bot check";
@@ -111,7 +114,7 @@ function summarizeDestinations(search: SearchState): DestSummary[] {
   }
   // GoWild! by price, then checked-without-GoWild!, then still searching, then couldn't check.
   const failed = (d: DestSummary) =>
-    !d.pending && d.routes.length > 0 && d.routes.every((r) => r.status === "blocked" || r.status === "error");
+    !d.pending && d.routes.length > 0 && d.routes.every((r) => r.status === "blocked" || r.status === "error" || r.status === "paused");
   const rank = (d: DestSummary) =>
     d.cheapestGoWild ?? (failed(d) ? 3e6 : d.pending ? 2e6 : 1e6 + (d.cheapestOther ?? 0));
   return [...by.values()].sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code));
@@ -148,7 +151,9 @@ function DestinationCard({ d, airport, active, onClick }: { d: DestSummary; airp
             ? "waiting…"
           : hasGw
             ? `${d.goWildCount} GoWild! · from ${d.goWildFrom.join(", ")}${d.nonstopGoWild ? " · nonstop" : ""}`
-            : d.routes.some((r) => r.status === "blocked" || r.status === "error")
+            : d.routes.some((r) => r.status === "paused")
+              ? "not checked yet"
+              : d.routes.some((r) => r.status === "blocked" || r.status === "error")
               ? "couldn't check"
               : "no GoWild!"}
       </span>
@@ -194,6 +199,7 @@ export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onSto
   const international = results.some((r) => r.isInternational);
   const win = goWildWindow(search.date, international);
   const blocked = results.filter((r) => r.status === "blocked").length;
+  const paused = results.filter((r) => r.status === "paused").length;
 
   return (
     <section className="mt-6 rounded-2xl bg-white p-6 shadow ring-1 ring-slate-200">
@@ -282,6 +288,12 @@ export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onSto
 
       {search.error && <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{search.error}</p>}
       {search.stopped && <p className="mt-3 text-sm text-slate-500">Search stopped. Showing what was found so far.</p>}
+      {paused > 0 && (
+        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Frontier started refusing searches, so {paused} route{paused === 1 ? " was" : "s were"} not checked. Search again in a few
+          minutes: the routes already checked come from cache and it picks up where it stopped.
+        </p>
+      )}
       {blocked > 0 && (
         <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
           Frontier's bot check stopped {blocked} route{blocked === 1 ? "" : "s"}. Search again in a few minutes

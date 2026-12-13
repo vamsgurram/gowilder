@@ -57,7 +57,7 @@ export interface Flight {
   seatsLeft: { goWild: number | null; discountDen: number | null; standard: number | null };
 }
 
-export type RouteStatus = "ok" | "no-flights" | "blocked" | "error";
+export type RouteStatus = "ok" | "no-flights" | "blocked" | "error" | "paused";
 
 export interface RouteResult {
   origin: string;
@@ -67,6 +67,8 @@ export interface RouteResult {
   isInternational: boolean;
   flights: Flight[];
   message?: string;
+  /** Frontier refused this search (too many too fast). */
+  rateLimited?: boolean;
   fetchedAt: string;
   cached: boolean;
 }

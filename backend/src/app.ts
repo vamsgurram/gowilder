@@ -1,10 +1,14 @@
 import Fastify from "fastify";
 import { getMarkets } from "./markets.js";
+import type { RouteResult } from "@gowilder/shared";
 import { searchRoute } from "./search.js";
 import { pruneBySchedule } from "./frontier/schedule.js";
 
 const CODE = /^[A-Z]{3}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+// Big airports first: they're the likeliest to have GoWild! seats.
+const PRIORITY = ["ATL", "DEN", "MCO", "LAS", "PHL", "MIA", "TPA", "FLL", "CLE", "DFW", "ORD", "MDW", "IAH", "CLT", "DTW", "MSP", "PHX", "LAX", "SFO", "SEA", "BOS", "BWI", "EWR", "LGA", "IAD", "DCA", "CVG", "CMH", "IND", "BNA", "STL", "MCI", "MSY", "SAN", "SLC", "AUS", "SAT", "RDU", "JAX", "PIT"];
+
 const MAX_ROUTES = 250;
 const MAX_ORIGINS = 3;
 
@@ -83,13 +87,41 @@ export function buildApp() {
       const { keep, skipped } = await pruneBySchedule(routes, date);
       send("plan", { routes: keep, skipped, date });
       try {
-        // All routes are queued at once; the browser pool runs a few in parallel and
-        // each result is sent the moment it finishes.
+        // Likely GoWild! destinations first (big airports), so the useful results show up early.
+        const rank = (code: string) => {
+          const i = PRIORITY.indexOf(code);
+          return i < 0 ? PRIORITY.length : i;
+        };
+        const ordered = [...keep].sort((a, b) => rank(a.destination) - rank(b.destination));
+        // The first time Frontier refuses a search, stop the rest instead of hammering it.
+        let paused = false;
+        const stopAll = new AbortController();
+        abort.signal.addEventListener("abort", () => stopAll.abort());
+        const pausedResult = (r: { origin: string; destination: string }): RouteResult => ({
+          origin: r.origin,
+          destination: r.destination,
+          date,
+          status: "paused",
+          isInternational: false,
+          flights: [],
+          rateLimited: true,
+          message: "Not checked: Frontier started refusing searches. Try again in a few minutes.",
+          fetchedAt: new Date().toISOString(),
+          cached: false,
+        });
         await Promise.all(
-          keep.map((r) =>
-            searchRoute(r.origin, r.destination, date, { signal: abort.signal, onStart: () => send("start", r) })
-              .then((result) => send("route", result))
-              .catch(() => undefined),
+          ordered.map((r) =>
+            searchRoute(r.origin, r.destination, date, { signal: stopAll.signal, onStart: () => send("start", r) })
+              .then((result) => {
+                if (result.rateLimited) {
+                  paused = true;
+                  stopAll.abort();
+                  send("route", { ...result, status: "paused" });
+                } else send("route", result);
+              })
+              .catch(() => {
+                if (paused && !abort.signal.aborted) send("route", pausedResult(r));
+              }),
           ),
         );
         send("done", {});

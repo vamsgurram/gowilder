@@ -39,8 +39,8 @@ export const config = {
   /** How many hidden tabs load routes at the same time. */
   searchConcurrency: Number(process.env.SEARCH_CONCURRENCY ?? 2),
   /** Random pause between the moments any two searches start. */
-  minDelayMs: Number(process.env.MIN_DELAY_SECONDS ?? 0.5) * 1000,
-  maxDelayMs: Number(process.env.MAX_DELAY_SECONDS ?? 1.2) * 1000,
+  minDelayMs: Number(process.env.MIN_DELAY_SECONDS ?? 3) * 1000,
+  maxDelayMs: Number(process.env.MAX_DELAY_SECONDS ?? 4.5) * 1000,
   /** Pause before retrying a route Frontier refused (HTTP 406). */
   refusedRetryDelayMs: Number(process.env.REFUSED_RETRY_SECONDS ?? 20) * 1000,
   fareCacheTtlMs: Number(process.env.CACHE_TTL_MINUTES ?? 15) * 60 * 1000,
