@@ -53,8 +53,6 @@ export const config = {
   /** Random pause between the moments any two searches start. */
   minDelayMs: Number(process.env.MIN_DELAY_SECONDS ?? 4) * 1000,
   maxDelayMs: Number(process.env.MAX_DELAY_SECONDS ?? 5) * 1000,
-  /** Pause before retrying a route Frontier refused (HTTP 406). */
-  refusedRetryDelayMs: Number(process.env.REFUSED_RETRY_SECONDS ?? 20) * 1000,
   fareCacheTtlMs: Number(process.env.CACHE_TTL_MINUTES ?? 15) * 60 * 1000,
   /** Save page HTML + screenshot to data/debug when a route fails. */
   debugCapture: bool(process.env.DEBUG_CAPTURE, true),
