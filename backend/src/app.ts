@@ -1,4 +1,8 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import Fastify from "fastify";
+import fastifyStatic from "@fastify/static";
+import { config } from "./config.js";
 import { getMarkets } from "./markets.js";
 import type { RouteResult } from "@gowilder/shared";
 import { searchRoute } from "./search.js";
@@ -14,6 +18,14 @@ const MAX_ORIGINS = 3;
 
 export function buildApp() {
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "info" } });
+
+  // If the web app has been built, serve it from here too, so one port (and one Tailscale link) does it all.
+  if (existsSync(path.join(config.webDir, "index.html"))) {
+    void app.register(fastifyStatic, { root: config.webDir });
+    app.setNotFoundHandler((req, reply) =>
+      req.url.startsWith("/api") ? reply.code(404).send({ error: "Not found" }) : reply.sendFile("index.html"),
+    );
+  }
 
   app.get("/api/health", async () => ({ ok: true }));
 

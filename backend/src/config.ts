@@ -1,8 +1,12 @@
+import { fileURLToPath } from "node:url";
+
 const bool = (v: string | undefined, d: boolean) => (v === undefined || v === "" ? d : /^(1|true|yes)$/i.test(v));
 
 export const config = {
   host: process.env.BACKEND_HOST ?? "127.0.0.1",
   port: Number(process.env.BACKEND_PORT ?? 8787),
+  /** Built web app to serve (run `npm run build`). Used by `npm run serve`, so one port serves everything. */
+  webDir: process.env.WEB_DIR ?? fileURLToPath(new URL("../../frontend/dist", import.meta.url)),
   /** "live" fetches from Frontier (falls back to the fixture on failure); "fixture" never calls Frontier. */
   marketsSource: (process.env.MARKETS_SOURCE ?? "live") as "live" | "fixture",
   marketsTtlMs: Number(process.env.MARKETS_TTL_HOURS ?? 24) * 60 * 60 * 1000,

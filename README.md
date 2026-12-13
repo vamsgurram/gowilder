@@ -56,3 +56,7 @@ gowilder/
 ## Disclaimer
 
 Personal, non-commercial project. Not affiliated with Frontier Airlines. Any data collection must respect Frontier's terms of service.
+
+## Phone access
+
+See [docs/phone-access.md](docs/phone-access.md): `npm run serve:awake` on the Mac mini plus Tailscale gives you the app on your phone from anywhere.
