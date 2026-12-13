@@ -154,7 +154,7 @@ export default function App() {
                 {anywhere && (
                   <Toggle label="Domestic only" checked={domesticOnly} onChange={setDomesticOnly} />
                 )}
-                <div className="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:items-center sm:gap-3">
+                <div className="mt-4 flex w-full flex-col gap-2 sm:ml-auto sm:mt-0 sm:w-auto sm:flex-row sm:items-center sm:gap-3">
                   <span className="text-center text-xs text-slate-500 sm:text-right">{searchNote}</span>
                   <button
                     type="button"
