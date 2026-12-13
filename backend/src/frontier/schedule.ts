@@ -39,7 +39,7 @@ export async function pruneBySchedule<T extends { origin: string; destination: s
   routes: T[],
   date: string,
 ): Promise<{ keep: T[]; skipped: T[] }> {
-  if (config.fareSource === "fixture" || !routes.length) return { keep: routes, skipped: [] };
+  if (config.fareSource === "fixture" || !config.scheduleCheck || !routes.length) return { keep: routes, skipped: [] };
 
   const key = (r: T) => `${r.origin}-${r.destination}`;
   const missing = routes.filter((r) => !((cache.get(key(r))?.expiresAt ?? 0) > Date.now()));

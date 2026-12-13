@@ -37,6 +37,9 @@ export const config = {
   /** Frontier refuses a session after ~5 searches, so each worker starts a fresh one after this many. */
   searchesPerSession: Number(process.env.SEARCHES_PER_SESSION ?? 12),
   /** How many hidden tabs load routes at the same time. */
+  // Look up each route in Frontier's calendar first and skip routes with no flights that day. Off by default:
+  // the ~60 extra calls delay the start by 30+ s and use up the rate-limit allowance, saving little time.
+  scheduleCheck: bool(process.env.SCHEDULE_CHECK, false),
   searchConcurrency: Number(process.env.SEARCH_CONCURRENCY ?? 2),
   /** Random pause between the moments any two searches start. */
   minDelayMs: Number(process.env.MIN_DELAY_SECONDS ?? 4) * 1000,
