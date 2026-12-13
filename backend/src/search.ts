@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import type { RouteResult } from "@gowilder/shared";
 import { config } from "./config.js";
-import { AbortedError, BlockedError, frontierBrowser, type FetchOptions } from "./frontier/browser.js";
+import { AbortedError, BlockedError, SessionRefusedError, frontierBrowser, type FetchOptions } from "./frontier/browser.js";
 import { parseFlights, parseIsInternational } from "./frontier/parse.js";
 import { getMarkets } from "./markets.js";
 
@@ -68,8 +68,12 @@ export async function searchRoute(
       return result;
     } catch (err) {
       if (err instanceof AbortedError) throw err;
-      const blocked = err instanceof BlockedError;
-      return { ...base, status: blocked ? "blocked" : "error", flights: [], message: (err as Error).message };
+      const blocked = err instanceof BlockedError && !(err instanceof SessionRefusedError);
+      const message =
+        err instanceof SessionRefusedError
+          ? "Frontier is temporarily refusing searches (too many in a short time). Try this route again in a few minutes."
+          : (err as Error).message;
+      return { ...base, status: blocked ? "blocked" : "error", flights: [], message };
     }
   })();
 

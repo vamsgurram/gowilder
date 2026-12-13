@@ -37,10 +37,12 @@ export const config = {
   /** Frontier refuses a session after ~5 searches, so each worker starts a fresh one after this many. */
   searchesPerSession: Number(process.env.SEARCHES_PER_SESSION ?? 4),
   /** How many hidden tabs load routes at the same time. */
-  searchConcurrency: Number(process.env.SEARCH_CONCURRENCY ?? 3),
+  searchConcurrency: Number(process.env.SEARCH_CONCURRENCY ?? 2),
   /** Random pause between the moments any two searches start. */
-  minDelayMs: Number(process.env.MIN_DELAY_SECONDS ?? 1) * 1000,
-  maxDelayMs: Number(process.env.MAX_DELAY_SECONDS ?? 3) * 1000,
+  minDelayMs: Number(process.env.MIN_DELAY_SECONDS ?? 2) * 1000,
+  maxDelayMs: Number(process.env.MAX_DELAY_SECONDS ?? 4) * 1000,
+  /** Pause before retrying a route Frontier refused (HTTP 406). */
+  refusedRetryDelayMs: Number(process.env.REFUSED_RETRY_SECONDS ?? 20) * 1000,
   fareCacheTtlMs: Number(process.env.CACHE_TTL_MINUTES ?? 15) * 60 * 1000,
   /** Save page HTML + screenshot to data/debug when a route fails. */
   debugCapture: bool(process.env.DEBUG_CAPTURE, true),

@@ -66,6 +66,7 @@ function RouteChip({ r, result, current, active, onClick }: {
 
 interface DestSummary {
   code: string;
+  active: boolean;
   routes: RouteResult[];
   pending: number;
   goWildCount: number;
@@ -80,6 +81,7 @@ function summarizeDestinations(search: SearchState): DestSummary[] {
   for (const r of search.planned) {
     const d = by.get(r.destination) ?? {
       code: r.destination,
+      active: false,
       routes: [],
       pending: 0,
       goWildCount: 0,
@@ -89,6 +91,7 @@ function summarizeDestinations(search: SearchState): DestSummary[] {
       goWildFrom: [],
     };
     const res = search.results[routeKey(r)];
+    if (search.active.includes(routeKey(r))) d.active = true;
     if (!res) d.pending++;
     else {
       d.routes.push(res);
@@ -116,6 +119,7 @@ function summarizeDestinations(search: SearchState): DestSummary[] {
 
 function DestinationCard({ d, airport, active, onClick }: { d: DestSummary; airport?: Airport; active: boolean; onClick: () => void }) {
   const loading = d.pending > 0 && !d.routes.length;
+  const searching = loading && d.active;
   const hasGw = d.cheapestGoWild !== null;
   return (
     <button
@@ -128,7 +132,7 @@ function DestinationCard({ d, airport, active, onClick }: { d: DestSummary; airp
     >
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-mono text-lg font-black">{d.code}</span>
-        {loading ? (
+        {searching ? (
           <span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-200 border-t-slate-500" />
         ) : hasGw ? (
           <span className="rounded-md bg-brand-600 px-1.5 py-0.5 text-sm font-bold text-white">{money(d.cheapestGoWild)}</span>
@@ -138,8 +142,10 @@ function DestinationCard({ d, airport, active, onClick }: { d: DestSummary; airp
       </div>
       <span className="truncate text-xs text-slate-600">{airport?.city ?? d.code}</span>
       <span className="mt-1 text-[11px] text-slate-500">
-        {loading
+        {searching
           ? "searching…"
+          : loading
+            ? "waiting…"
           : hasGw
             ? `${d.goWildCount} GoWild! · from ${d.goWildFrom.join(", ")}${d.nonstopGoWild ? " · nonstop" : ""}`
             : d.routes.some((r) => r.status === "blocked" || r.status === "error")
@@ -278,12 +284,15 @@ export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onSto
       {search.stopped && <p className="mt-3 text-sm text-slate-500">Search stopped. Showing what was found so far.</p>}
       {blocked > 0 && (
         <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          Frontier's bot check stopped {blocked} route{blocked === 1 ? "" : "s"}. Solve it in the Chrome window if it popped up, then search
-          again (finished routes come from cache).
+          Frontier's bot check stopped {blocked} route{blocked === 1 ? "" : "s"}. Search again in a few minutes
+          (finished routes come from cache).
         </p>
       )}
       {results.some((r) => r.status === "error") && (
-        <p className="mt-3 text-xs text-slate-500">Some routes failed; hover a red chip for details. Page snapshots are in data/debug.</p>
+        <p className="mt-3 text-xs text-slate-500">
+          Some routes couldn't be checked, usually because Frontier is limiting how many searches it answers. Search again in a
+          few minutes; finished routes come from cache.
+        </p>
       )}
 
       <div ref={tableRef} className="mt-4 flex scroll-mt-4 items-center justify-between">

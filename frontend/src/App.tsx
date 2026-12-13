@@ -68,8 +68,8 @@ export default function App() {
     return out;
   }, [origins, destination, domesticOnly, data, byCode]);
 
-  // Rough time estimate: 3 parallel workers, starts ~2 s apart, ~6 s per page.
-  const estMinutes = Math.max(1, Math.round((routes.length * 2 + 6) / 60));
+  // Rough time estimate: searches start ~3 s apart (2 at a time), ~6 s per page.
+  const estMinutes = Math.max(1, Math.round((routes.length * 3 + 6) / 60));
   const canSearch = origins.length > 0 && routes.length > 0 && !searching;
   const searchNote =
     origins.length === 0

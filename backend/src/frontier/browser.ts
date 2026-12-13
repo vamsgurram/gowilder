@@ -246,7 +246,12 @@ class FrontierBrowser {
       if (err instanceof AbortedError) throw err;
       const retryOpts = { ...opts, onStart: undefined };
       // Session worn out: that worker was retired, so a retry gets a fresh session.
-      if (err instanceof SessionRefusedError) return this.fetchRouteOnce(origin, destination, date, retryOpts);
+      if (err instanceof SessionRefusedError) {
+        // Frontier is throttling: give it a moment, then retry in a fresh session.
+        await sleep(config.refusedRetryDelayMs * (0.75 + Math.random() * 0.5));
+        if (opts.signal?.aborted) throw new AbortedError("Search was stopped.");
+        return this.fetchRouteOnce(origin, destination, date, retryOpts);
+      }
       // A bot check in headless (or this tab died because we were switching): retry once with real windows.
       if (modeAtStart === "headless" && (err instanceof BlockedError || this.mode !== modeAtStart)) {
         await this.fallBackToHidden();
