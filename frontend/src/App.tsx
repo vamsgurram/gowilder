@@ -81,7 +81,7 @@ export default function App() {
         ? `Searching Frontier… ${Object.keys(search!.results).length}/${search!.planned.length || routes.length}`
         : routes.length === 0
           ? "None of these origins fly there"
-          : `${routes.length} route${routes.length === 1 ? "" : "s"} to check${routes.length > 8 ? ` · about ${estimate}` : ""}`;
+          : `${routes.length} route${routes.length === 1 ? "" : "s"} to check${routes.length > 8 ? ` · est. ${estimate}` : ""}`;
 
   function runSearch() {
     if (!canSearch) return;
@@ -155,7 +155,7 @@ export default function App() {
                   <Toggle label="Domestic only" checked={domesticOnly} onChange={setDomesticOnly} />
                 )}
                 <div className="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:items-center sm:gap-3">
-                  <span className="text-sm text-slate-500 sm:text-right">{searchNote}</span>
+                  <span className="text-center text-xs text-slate-500 sm:text-right">{searchNote}</span>
                   <button
                     type="button"
                     disabled={!canSearch}
