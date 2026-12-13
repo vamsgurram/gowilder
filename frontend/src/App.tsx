@@ -109,7 +109,7 @@ export default function App() {
       </header>
 
       <main className="mx-auto -mt-2 max-w-5xl px-6 pb-16">
-        <section className="rounded-2xl bg-surface/90 p-6 shadow-2xl shadow-black/40 ring-1 ring-slate-200 backdrop-blur">
+        <section className="relative z-30 rounded-2xl bg-surface/90 p-6 shadow-2xl shadow-black/40 ring-1 ring-slate-200 backdrop-blur">
           {loading && <p className="text-sm text-slate-500">Loading Frontier airports…</p>}
           {error && <p className="text-sm text-red-600">Could not load airports: {error}. Is the backend running?</p>}
 
