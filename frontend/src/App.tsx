@@ -68,8 +68,9 @@ export default function App() {
     return out;
   }, [origins, destination, domesticOnly, data, byCode]);
 
-  // Rough time estimate: searches start ~3 s apart (2 at a time), ~6 s per page.
-  const estMinutes = Math.max(1, Math.round((routes.length * 3 + 6) / 60));
+  // Rough time estimate: ~1 s per route over 2 sessions, plus ~10 s to open each session's first page.
+  const estSeconds = Math.round(routes.length * 0.7 + 10);
+  const estimate = estSeconds < 90 ? `${Math.ceil(estSeconds / 10) * 10} s` : `${Math.round(estSeconds / 60)} min`;
   const canSearch = origins.length > 0 && routes.length > 0 && !searching;
   const searchNote =
     origins.length === 0
@@ -78,7 +79,7 @@ export default function App() {
         ? `Searching Frontier… ${Object.keys(search!.results).length}/${search!.planned.length || routes.length}`
         : routes.length === 0
           ? "None of these origins fly there"
-          : `${routes.length} route${routes.length === 1 ? "" : "s"} to check${routes.length > 20 ? ` · about ${estMinutes} min` : ""}`;
+          : `${routes.length} route${routes.length === 1 ? "" : "s"} to check${routes.length > 20 ? ` · about ${estimate}` : ""}`;
 
   function runSearch() {
     if (!canSearch) return;

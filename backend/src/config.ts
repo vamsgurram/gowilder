@@ -35,12 +35,12 @@ export const config = {
   /** Skip images, fonts and analytics on Frontier's pages so they load faster. */
   lightPages: bool(process.env.LIGHT_PAGES, true),
   /** Frontier refuses a session after ~5 searches, so each worker starts a fresh one after this many. */
-  searchesPerSession: Number(process.env.SEARCHES_PER_SESSION ?? 4),
+  searchesPerSession: Number(process.env.SEARCHES_PER_SESSION ?? 12),
   /** How many hidden tabs load routes at the same time. */
   searchConcurrency: Number(process.env.SEARCH_CONCURRENCY ?? 2),
   /** Random pause between the moments any two searches start. */
-  minDelayMs: Number(process.env.MIN_DELAY_SECONDS ?? 2) * 1000,
-  maxDelayMs: Number(process.env.MAX_DELAY_SECONDS ?? 4) * 1000,
+  minDelayMs: Number(process.env.MIN_DELAY_SECONDS ?? 0.5) * 1000,
+  maxDelayMs: Number(process.env.MAX_DELAY_SECONDS ?? 1.2) * 1000,
   /** Pause before retrying a route Frontier refused (HTTP 406). */
   refusedRetryDelayMs: Number(process.env.REFUSED_RETRY_SECONDS ?? 20) * 1000,
   fareCacheTtlMs: Number(process.env.CACHE_TTL_MINUTES ?? 15) * 60 * 1000,

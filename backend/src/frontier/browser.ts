@@ -270,7 +270,7 @@ class FrontierBrowser {
       opts.onStart?.();
       this.uses.set(page, (this.uses.get(page) ?? 0) + 1);
       try {
-        const json = await this.loadAndCapture(page, origin, destination, date);
+        const json = (await this.loadViaFetch(page, origin, destination, date)) ?? (await this.loadAndCapture(page, origin, destination, date));
         await this.saveSharedState(page);
         return json;
       } catch (err) {
@@ -279,11 +279,67 @@ class FrontierBrowser {
         throw err;
       } finally {
         await this.setWindow(page, "hidden");
-        if (!refused) await page.goto("about:blank").catch(() => undefined);
+        // Stay on Frontier's page: later routes in this session are fetched from it directly.
       }
     } finally {
       this.releasePage(page, refused);
     }
+  }
+
+  /**
+   * Fast path: from a tab that's already on Frontier's site, download the search result with fetch()
+   * instead of loading the whole page. The HTML embeds the search data; Frontier's own
+   * GetLowFareAvailability call turns it into the fare list (the same JSON the page would load).
+   * ~1 s per route versus ~6 s+ for a full page. Returns undefined to fall back to a full page load.
+   */
+  private async loadViaFetch(page: Page, origin: string, destination: string, date: string): Promise<unknown | undefined> {
+    const base = new URL(config.frontierBaseUrl).origin;
+    if (!page.url().startsWith(base)) return undefined;
+    const url = buildSearchUrl(origin, destination, date);
+    // Passed as a string: tsx/esbuild would otherwise inject helpers that don't exist in the page.
+    const script = `(async (url) => {
+      const r = await fetch(url, { credentials: "include" });
+      if (r.status === 403 || r.status === 406) return { refused: r.status };
+      const html = await r.text();
+      if (/captcha-delivery|geo\\.captcha/i.test(html)) return { challenge: true };
+      const key = 'nca.createObject("flightSelectSearch",';
+      const at = html.indexOf(key);
+      if (at < 0) return { missing: true };
+      const start = html.indexOf("{", at + key.length);
+      let depth = 0, k = start, inStr = false, esc = false;
+      for (; k < html.length; k++) {
+        const ch = html[k];
+        if (inStr) { if (esc) esc = false; else if (ch === "\\\\") esc = true; else if (ch === '"') inStr = false; continue; }
+        if (ch === '"') inStr = true;
+        else if (ch === "{") depth++;
+        else if (ch === "}" && --depth === 0) break;
+      }
+      let cfg;
+      try { cfg = JSON.parse(html.slice(start, k + 1)); } catch (e) { return { missing: true }; }
+      const fd = cfg.flightData;
+      if (!fd) return { missing: true };
+      if (!fd.journeys || !fd.journeys.length) return { noFlights: true, origin: fd.originOne, destination: fd.destinationOne };
+      const tm = html.match(/name="__RequestVerificationToken"[^>]*value="([^"]+)"/);
+      if (!tm) return { missing: true };
+      const body = new URLSearchParams({ jsonString: JSON.stringify(fd), __RequestVerificationToken: tm[1] });
+      const lf = await fetch("/Flight/GetLowFareAvailability", {
+        method: "POST", body, credentials: "include",
+        headers: { "X-Requested-With": "XMLHttpRequest", accept: "application/json" },
+      });
+      if (lf.status === 403 || lf.status === 406) return { refused: lf.status };
+      if (!lf.ok) return { missing: true };
+      return { json: await lf.json() };
+    })(${JSON.stringify(url)})`;
+    let res: { refused?: number; challenge?: boolean; missing?: boolean; noFlights?: boolean; json?: unknown };
+    try {
+      res = (await page.evaluate(script)) as typeof res;
+    } catch {
+      return undefined; // page navigated or crashed: use the full page load
+    }
+    if (res.refused) throw new SessionRefusedError(`Frontier refused the search (HTTP ${res.refused}).`);
+    if (res.noFlights) return { flights: [] };
+    if (res.json !== undefined) return res.json;
+    return undefined; // bot check or unexpected page: the full load handles both
   }
 
   private async loadAndCapture(page: Page, origin: string, destination: string, date: string) {
