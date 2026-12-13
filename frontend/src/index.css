@@ -1,9 +1,76 @@
 @import "tailwindcss";
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource/orbitron/600.css";
+@import "@fontsource/orbitron/800.css";
 
 @theme {
-  --color-brand-50: #effaf3;
-  --color-brand-100: #d8f3e2;
-  --color-brand-500: #1f9d55;
-  --color-brand-600: #157f43;
-  --color-brand-700: #0f6636;
+  --font-sans: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --font-display: "Orbitron", "Space Grotesk Variable", sans-serif;
+
+  /* Dark, inverted "slate": 50 is the deepest background, 900 is near-white text. */
+  --color-slate-50: #070b14;
+  --color-slate-100: #0c1220;
+  --color-slate-200: #1a2338;
+  --color-slate-300: #2a3550;
+  --color-slate-400: #5b6886;
+  --color-slate-500: #8794b1;
+  --color-slate-600: #a9b4cc;
+  --color-slate-700: #c6cfe2;
+  --color-slate-800: #dde3f0;
+  --color-slate-900: #f1f5fb;
+
+  --color-surface: #0f1626;
+  --color-surface-2: #131c30;
+
+  /* Neon green accent. 50/100 are dark tints for backgrounds, 600+ are bright. */
+  --color-brand-50: #0b2a22;
+  --color-brand-100: #11402f;
+  --color-brand-500: #2ee6a6;
+  --color-brand-600: #12b886;
+  --color-brand-700: #5ff2c0;
+
+  --color-amber-100: #3a2d0a;
+  --color-amber-50: #2a2108;
+  --color-amber-700: #f5c451;
+  --color-amber-800: #f5c451;
+  --color-rose-50: #2d1220;
+  --color-rose-200: #5a2038;
+  --color-rose-600: #ff6b8b;
+  --color-rose-700: #ff8aa3;
+  --color-indigo-100: #1c2147;
+  --color-indigo-700: #aab4ff;
 }
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  font-family: var(--font-sans);
+  background:
+    radial-gradient(1200px 500px at 85% -10%, rgb(46 230 166 / 0.10), transparent 60%),
+    radial-gradient(900px 500px at -10% 10%, rgb(99 102 241 / 0.10), transparent 60%),
+    #070b14;
+  background-attachment: fixed;
+}
+
+/* Faint grid, fading out downwards. */
+.hud-grid {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.04) 1px, transparent 1px);
+  background-size: 36px 36px;
+  mask-image: linear-gradient(to bottom, black, transparent 90%);
+}
+
+.glow {
+  box-shadow: 0 0 0 1px rgb(46 230 166 / 0.45), 0 0 24px -4px rgb(46 230 166 / 0.55);
+}
+.glow-soft {
+  box-shadow: 0 0 0 1px rgb(46 230 166 / 0.25), 0 0 18px -8px rgb(46 230 166 / 0.5);
+}
+
+::-webkit-scrollbar { height: 8px; width: 8px; }
+::-webkit-scrollbar-thumb { background: #2a3550; border-radius: 8px; }

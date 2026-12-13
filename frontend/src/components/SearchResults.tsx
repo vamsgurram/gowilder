@@ -35,10 +35,10 @@ function RouteChip({ r, result, current, active, onClick }: {
     tone = "bg-sky-50 text-sky-700 ring-1 ring-sky-200";
     detail = "searching…";
   } else if (result?.status === "ok") {
-    tone = gw ? "bg-brand-50 text-brand-700 ring-1 ring-brand-100" : "bg-white text-slate-600 ring-1 ring-slate-200";
+    tone = gw ? "bg-brand-50 text-brand-700 ring-1 ring-brand-100" : "bg-surface text-slate-600 ring-1 ring-slate-200";
     detail = gw ? `${gw} GoWild! · ${money(low)}` : "no GoWild!";
   } else if (result?.status === "no-flights") {
-    tone = "bg-white text-slate-400 ring-1 ring-slate-200";
+    tone = "bg-surface text-slate-400 ring-1 ring-slate-200";
     detail = "no flights";
   } else if (result?.status === "paused") {
     tone = "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
@@ -124,39 +124,41 @@ function DestinationCard({ d, airport, active, onClick }: { d: DestSummary; airp
   const loading = d.pending > 0 && !d.routes.length;
   const searching = loading && d.active;
   const hasGw = d.cheapestGoWild !== null;
+  const note = searching
+    ? "searching…"
+    : loading
+      ? "waiting…"
+      : hasGw
+        ? `${d.goWildCount} GoWild! · from ${d.goWildFrom.join(", ")}${d.nonstopGoWild ? " · nonstop" : ""}`
+        : d.routes.some((r) => r.status === "paused")
+          ? "not checked yet"
+          : d.routes.some((r) => r.status === "blocked" || r.status === "error")
+            ? "couldn't check"
+            : "no GoWild!";
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={!d.routes.length}
-      className={`flex flex-col rounded-xl p-3 text-left transition ${
-        hasGw ? "bg-brand-50 ring-1 ring-brand-100 hover:ring-brand-500" : "bg-white ring-1 ring-slate-200 hover:ring-slate-400"
-      } ${active ? "ring-2 ring-brand-600" : ""} disabled:cursor-default disabled:opacity-60`}
+      className={`group relative flex flex-col overflow-hidden rounded-xl p-3.5 text-left transition duration-200 ${
+        hasGw
+          ? "glow-soft bg-gradient-to-br from-brand-50 to-surface-2 hover:-translate-y-0.5 hover:glow"
+          : "bg-surface-2 ring-1 ring-slate-200 hover:ring-slate-400"
+      } ${active ? "glow -translate-y-0.5" : ""} ${!d.routes.length ? "opacity-50" : ""} disabled:cursor-default`}
     >
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="font-mono text-lg font-black">{d.code}</span>
-        {searching ? (
-          <span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-200 border-t-slate-500" />
-        ) : hasGw ? (
-          <span className="rounded-md bg-brand-600 px-1.5 py-0.5 text-sm font-bold text-white">{money(d.cheapestGoWild)}</span>
+      <div className="flex items-start justify-between gap-2">
+        <span className="font-display text-xl font-extrabold tracking-wider">{d.code}</span>
+        {searching && <span className="mt-1 h-3 w-3 animate-spin rounded-full border-2 border-slate-300 border-t-brand-500" />}
+      </div>
+      <span className="truncate text-xs text-slate-500">{airport?.city ?? d.code}</span>
+      <div className="mt-3 font-mono text-2xl font-bold leading-none tracking-tight">
+        {hasGw ? (
+          <span className="text-brand-700">{money(d.cheapestGoWild)}</span>
         ) : (
-          <span className="text-sm text-slate-500">{d.cheapestOther !== null ? money(d.cheapestOther) : "—"}</span>
+          <span className="text-slate-400">{d.cheapestOther !== null ? money(d.cheapestOther) : "—"}</span>
         )}
       </div>
-      <span className="truncate text-xs text-slate-600">{airport?.city ?? d.code}</span>
-      <span className="mt-1 text-[11px] text-slate-500">
-        {searching
-          ? "searching…"
-          : loading
-            ? "waiting…"
-          : hasGw
-            ? `${d.goWildCount} GoWild! · from ${d.goWildFrom.join(", ")}${d.nonstopGoWild ? " · nonstop" : ""}`
-            : d.routes.some((r) => r.status === "paused")
-              ? "not checked yet"
-              : d.routes.some((r) => r.status === "blocked" || r.status === "error")
-              ? "couldn't check"
-              : "no GoWild!"}
-      </span>
+      <span className={`mt-1.5 text-[11px] ${hasGw ? "text-brand-700/80" : "text-slate-500"}`}>{note}</span>
     </button>
   );
 }
@@ -195,17 +197,17 @@ export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onSto
   const anywhere = destinations.length > 1;
   const destSummaries = useMemo(() => (anywhere ? summarizeDestinations(search) : []), [anywhere, search]);
   const withGw = destSummaries.filter((d) => d.cheapestGoWild !== null).length;
-  const destLabel = destinations.length === 1 ? airports.get(destinations[0])?.city ?? destinations[0] : `${destinations.length} destinations`;
+  const heading = destinations.length > 15 ? "Anywhere" : destinations.length > 1 ? `To ${destinations.join(" · ")}` : `To ${airports.get(destinations[0])?.city ?? destinations[0]}`;
   const international = results.some((r) => r.isInternational);
   const win = goWildWindow(search.date, international);
   const blocked = results.filter((r) => r.status === "blocked").length;
   const paused = results.filter((r) => r.status === "paused").length;
 
   return (
-    <section className="mt-6 rounded-2xl bg-white p-6 shadow ring-1 ring-slate-200">
+    <section className="mt-6 rounded-2xl bg-surface/90 p-6 shadow-2xl shadow-black/40 ring-1 ring-slate-200 backdrop-blur">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold">{anywhere ? "Anywhere" : `To ${destLabel}`}</h2>
+          <h2 className="font-display text-lg font-semibold uppercase tracking-widest">{heading}</h2>
           <p className="text-sm text-slate-500">
             {longDate(search.date)} ·{" "}
             {total
@@ -327,7 +329,7 @@ export function SearchResults({ search, airports, goWildOnly, nonstopOnly, onSto
         <label className="flex items-center gap-2 text-sm text-slate-600">
           Sort by
           <select
-            className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm"
+            className="rounded-lg border border-slate-300 bg-surface px-2 py-1 text-sm"
             value={sort}
             onChange={(e) => setSort(e.target.value as SortKey)}
           >

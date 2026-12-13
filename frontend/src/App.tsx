@@ -94,15 +94,22 @@ export default function App() {
 
   return (
     <div className="min-h-screen">
-      <header className="bg-gradient-to-r from-brand-700 to-brand-500 text-white">
-        <div className="mx-auto max-w-5xl px-6 py-8">
-          <h1 className="text-3xl font-black tracking-tight">GoWilder</h1>
-          <p className="mt-1 text-brand-100">Find every Frontier GoWild! seat from your airports, side by side.</p>
+      <header className="relative overflow-hidden">
+        <div className="hud-grid pointer-events-none absolute inset-0" />
+        <div className="relative mx-auto max-w-5xl px-6 pb-12 pt-10">
+          <div className="flex items-center gap-3">
+            <span className="glow inline-block h-3 w-3 rounded-full bg-brand-500" />
+            <span className="font-mono text-[11px] uppercase tracking-[0.3em] text-slate-500">frontier gowild! radar</span>
+          </div>
+          <h1 className="mt-3 font-display text-4xl font-extrabold tracking-[0.12em] text-slate-900 sm:text-5xl">
+            GO<span className="text-brand-500">WILD</span>ER
+          </h1>
+          <p className="mt-3 max-w-xl text-slate-500">Every GoWild! seat from your airports, side by side. Pick origins, pick where, hit search.</p>
         </div>
       </header>
 
-      <main className="mx-auto -mt-6 max-w-5xl px-6 pb-16">
-        <section className="rounded-2xl bg-white p-6 shadow-xl ring-1 ring-slate-200">
+      <main className="mx-auto -mt-2 max-w-5xl px-6 pb-16">
+        <section className="rounded-2xl bg-surface/90 p-6 shadow-2xl shadow-black/40 ring-1 ring-slate-200 backdrop-blur">
           {loading && <p className="text-sm text-slate-500">Loading Frontier airports…</p>}
           {error && <p className="text-sm text-red-600">Could not load airports: {error}. Is the backend running?</p>}
 
@@ -133,7 +140,7 @@ export default function App() {
                   </label>
                   <input
                     type="date"
-                    className="h-12 rounded-xl border border-slate-300 px-3 text-sm shadow-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
+                    className="h-12 rounded-xl border border-slate-300 bg-slate-100 px-3 font-mono text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
                     min={new Date().toLocaleDateString("en-CA")}
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
@@ -153,7 +160,7 @@ export default function App() {
                     type="button"
                     disabled={!canSearch}
                     onClick={runSearch}
-                    className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="glow inline-flex items-center gap-2 rounded-xl bg-brand-600 px-6 py-2.5 font-display text-sm font-semibold uppercase tracking-widest text-slate-50 transition hover:bg-brand-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
                   >
                     {searching && (
                       <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
@@ -177,7 +184,7 @@ export default function App() {
         )}
 
         {!search && origins.length > 0 && routes.length > 1 && (
-          <section className="mt-6 rounded-2xl bg-white p-6 shadow ring-1 ring-slate-200">
+          <section className="mt-6 rounded-2xl bg-surface/90 p-6 shadow-2xl shadow-black/40 ring-1 ring-slate-200 backdrop-blur">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
               Routes this search will cover ({routes.length})
             </h2>

@@ -10,7 +10,7 @@ const COLUMNS: Array<{ key: keyof Fares; label: string }> = [
 function SeatsBadge({ n }: { n: number | null }) {
   if (n === null) return null;
   return (
-    <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">{n} left</span>
+    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">{n} left</span>
   );
 }
 
@@ -41,69 +41,63 @@ export function FlightTable({ flights, showRoute = false }: { flights: Flight[];
   ) as Record<keyof Fares, number | null>;
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-sm">
-        <thead>
-          <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
-            {showRoute && <th className="py-2 pr-3 font-semibold">Route</th>}
-            <th className="py-2 pr-3 font-semibold">Flight</th>
-            <th className="py-2 pr-3 font-semibold">Stops</th>
-            {COLUMNS.map((c) => (
-              <th key={c.key} className={`py-2 pr-3 text-right font-semibold ${c.key === "goWild" ? "text-brand-700" : ""}`}>
-                {c.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {flights.map((f) => {
-            const gw = f.fares.goWild !== null;
-            return (
-              <tr key={`${f.origin}-${f.destination}-${f.id}`} className={`border-b border-slate-100 align-top ${gw ? "bg-brand-50/60" : ""}`}>
-                {showRoute && (
-                  <td className="py-3 pr-3 font-mono font-bold whitespace-nowrap">
-                    {f.origin}
-                    <span className="text-slate-400">→</span>
-                    {f.destination}
-                  </td>
-                )}
-                <td className="py-3 pr-3">
-                  <div className="font-semibold">
-                    {time(f.depart)} → {time(f.arrive)}
-                    {f.nextDayArrival && <sup className="ml-0.5 text-[10px] text-rose-600">+1</sup>}
+    <ul className="space-y-2.5">
+      {flights.map((f) => {
+        const gw = f.fares.goWild !== null;
+        return (
+          <li
+            key={`${f.origin}-${f.destination}-${f.id}`}
+            className={`grid items-center gap-4 rounded-xl px-4 py-3 md:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,2fr)] ${
+              gw ? "glow-soft bg-gradient-to-r from-brand-50 to-surface-2" : "bg-surface-2 ring-1 ring-slate-200"
+            }`}
+          >
+            <div>
+              {showRoute && (
+                <div className="mb-1 font-display text-xs font-bold tracking-widest text-slate-500">
+                  {f.origin} <span className="text-brand-500">→</span> {f.destination}
+                </div>
+              )}
+              <div className="font-mono text-lg font-bold tracking-tight">
+                {time(f.depart)} <span className="text-slate-400">→</span> {time(f.arrive)}
+                {f.nextDayArrival && <sup className="ml-0.5 text-[10px] text-rose-600">+1</sup>}
+              </div>
+              <div className="font-mono text-xs text-slate-500">
+                {duration(f.durationMin)} · {f.legs.map((l) => l.flightNumber).join(" / ")}
+              </div>
+            </div>
+            <div className="text-sm">
+              <StopsCell f={f} />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {COLUMNS.map(({ key }) => {
+                const v = f.fares[key];
+                const best = v !== null && v === cheapest[key];
+                const isGw = key === "goWild" && v !== null;
+                return (
+                  <div
+                    key={key}
+                    className={`rounded-lg px-2.5 py-2 text-right ${
+                      isGw ? "glow bg-brand-600/90 text-slate-50" : "bg-slate-100 ring-1 ring-slate-200"
+                    }`}
+                  >
+                    <div className={`text-[10px] font-semibold uppercase tracking-wider ${isGw ? "text-slate-50/80" : "text-slate-500"}`}>
+                      {key === "goWild" ? "GoWild!" : key === "discountDen" ? "Discount Den" : "Standard"}
+                    </div>
+                    <div
+                      className={`font-mono text-lg font-bold tabular-nums ${
+                        v === null ? "text-slate-300" : best && !isGw ? "text-brand-700" : ""
+                      }`}
+                    >
+                      {money(v)}
+                    </div>
+                    <SeatsBadge n={f.seatsLeft[key as "goWild" | "discountDen" | "standard"]} />
                   </div>
-                  <div className="text-xs text-slate-500">
-                    {duration(f.durationMin)} · {f.legs.map((l) => l.flightNumber).join(" / ")}
-                  </div>
-                </td>
-                <td className="py-3 pr-3">
-                  <StopsCell f={f} />
-                </td>
-                {COLUMNS.map(({ key }) => {
-                  const v = f.fares[key];
-                  const best = v !== null && v === cheapest[key];
-                  return (
-                    <td key={key} className="py-3 pr-3 text-right tabular-nums">
-                      {key === "goWild" && v !== null ? (
-                        <span className="inline-flex items-center rounded-lg bg-brand-600 px-2 py-1 font-bold text-white">
-                          {money(v)}
-                        </span>
-                      ) : (
-                        <span className={v === null ? "text-slate-300" : best ? "font-semibold text-brand-700" : ""}>
-                          {money(v)}
-                        </span>
-                      )}
-                      {key === "goWild" && <SeatsBadge n={f.seatsLeft.goWild} />}
-                      {key === "discountDen" && <SeatsBadge n={f.seatsLeft.discountDen} />}
-                      {key === "standard" && <SeatsBadge n={f.seatsLeft.standard} />}
-                    </td>
-                  );
-                })}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+                );
+              })}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

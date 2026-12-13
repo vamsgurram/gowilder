@@ -102,7 +102,7 @@ export function AirportPicker(props: Props) {
     <div ref={rootRef} className="relative">
       <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</label>
       <div
-        className="flex min-h-12 flex-wrap items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-2 py-1.5 shadow-sm focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100"
+        className="flex min-h-12 flex-wrap items-center gap-1.5 rounded-xl border border-slate-300 bg-surface px-2 py-1.5 shadow-sm focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100"
         onClick={() => {
           setOpen(true);
           inputRef.current?.focus();
@@ -154,7 +154,7 @@ export function AirportPicker(props: Props) {
         <ul
           id={listId}
           role="listbox"
-          className="absolute z-20 mt-1 max-h-80 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
+          className="absolute z-20 mt-1 max-h-80 w-full overflow-auto rounded-xl border border-slate-200 bg-surface py-1 shadow-lg"
         >
           {rows.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No matching airports</li>}
           {rows.map((row, i) => {
